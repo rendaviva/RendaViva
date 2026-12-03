@@ -477,6 +477,18 @@ export default function App() {
     const saved = localStorage.getItem('rendaviva_usd');
     return saved ? parseFloat(saved) : 5.75;
   });
+  const [usdChangePct, setUsdChangePct] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_usd_pct');
+    return saved ? parseFloat(saved) : 0.0;
+  });
+  const [ibovPoints, setIbovPoints] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_ibov_pts');
+    return saved ? parseFloat(saved) : 128450;
+  });
+  const [ibovChangePct, setIbovChangePct] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_ibov_pct');
+    return saved ? parseFloat(saved) : 0.64;
+  });
 
   const [brapiToken, setBrapiToken] = useState(() => localStorage.getItem('rendaviva_brapi_token') || '');
   const [showTokenModal, setShowTokenModal] = useState(false);
@@ -544,6 +556,74 @@ export default function App() {
   }, [usdRate]);
 
   useEffect(() => {
+    localStorage.setItem('rendaviva_usd_pct', String(usdChangePct));
+  }, [usdChangePct]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_ibov_pts', String(ibovPoints));
+  }, [ibovPoints]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_ibov_pct', String(ibovChangePct));
+  }, [ibovChangePct]);
+
+  const fetchMarketHeaderIndicators = async (silent = true) => {
+    let usdOk = false;
+    let ibovOk = false;
+
+    try {
+      const usdRes = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL');
+      if (usdRes.ok) {
+        const usdData = await usdRes.json();
+        const bid = parseFloat(usdData?.USDBRL?.bid);
+        const pct = parseFloat(usdData?.USDBRL?.pctChange);
+        if (!isNaN(bid) && bid > 0) {
+          setUsdRate(Number(bid.toFixed(2)));
+          usdOk = true;
+        }
+        if (!isNaN(pct)) {
+          setUsdChangePct(Number(pct.toFixed(2)));
+        }
+      }
+    } catch {
+      // mantém valor salvo se offline
+    }
+
+    try {
+      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
+      const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP${tokenParam}`);
+      if (ibovRes.ok) {
+        const ibovData = await ibovRes.json();
+        const q = ibovData?.results?.[0];
+        if (q && typeof q.regularMarketPrice === 'number') {
+          setIbovPoints(Math.round(q.regularMarketPrice));
+          ibovOk = true;
+        }
+        if (q && typeof q.regularMarketChangePercent === 'number') {
+          const pct = Number(q.regularMarketChangePercent.toFixed(2));
+          setIbovChangePct(pct);
+          setBenchmarks((prev) =>
+            prev.map((b) => (b.id === 'ibov' ? { ...b, changePct: pct } : b))
+          );
+          ibovOk = true;
+        }
+      }
+    } catch {
+      // mantém valor salvo se indisponível
+    }
+
+    if (!silent && (usdOk || ibovOk)) {
+      setSyncMessage('Dólar (USD) e IBOV atualizados automaticamente!');
+      setTimeout(() => setSyncMessage(''), 4000);
+    }
+  };
+
+  useEffect(() => {
+    fetchMarketHeaderIndicators(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     localStorage.setItem('rendaviva_brapi_token', brapiToken);
   }, [brapiToken]);
 
@@ -608,15 +688,31 @@ export default function App() {
       }
 
       try {
+        const usdRes = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL');
+        if (usdRes.ok) {
+          const usdData = await usdRes.json();
+          const bid = parseFloat(usdData?.USDBRL?.bid);
+          const pct = parseFloat(usdData?.USDBRL?.pctChange);
+          if (!isNaN(bid) && bid > 0) setUsdRate(Number(bid.toFixed(2)));
+          if (!isNaN(pct)) setUsdChangePct(Number(pct.toFixed(2)));
+        }
+      } catch {
+        // mantém valor atual se indisponível
+      }
+
+      try {
         const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP${tokenParam}`);
         if (ibovRes.ok) {
           const ibovData = await ibovRes.json();
           const q = ibovData?.results?.[0];
+          if (q && typeof q.regularMarketPrice === 'number') {
+            setIbovPoints(Math.round(q.regularMarketPrice));
+          }
           if (q && typeof q.regularMarketChangePercent === 'number') {
+            const pct = Number(q.regularMarketChangePercent.toFixed(2));
+            setIbovChangePct(pct);
             setBenchmarks((prev) =>
-              prev.map((b) =>
-                b.id === 'ibov' ? { ...b, changePct: Number(q.regularMarketChangePercent.toFixed(2)) } : b
-              )
+              prev.map((b) => (b.id === 'ibov' ? { ...b, changePct: pct } : b))
             );
           }
         }
@@ -1131,16 +1227,46 @@ export default function App() {
               className="hidden"
             />
 
-            <div className="flex items-center gap-1.5 bg-[#161920] px-2.5 py-1.5 rounded-xl border border-zinc-800">
-              <DollarSign className="w-3.5 h-3.5 text-[#FF6B00]" />
-              <span className="text-[11px] text-zinc-400">USD:</span>
-              <input
-                type="number"
-                step="0.01"
-                value={usdRate}
-                onChange={(e) => setUsdRate(Math.max(0.1, Number(e.target.value)))}
-                className="w-14 bg-zinc-900 border border-zinc-700 rounded px-1.5 py-0.5 text-xs font-semibold text-white focus:outline-none focus:border-[#FF6B00]"
-              />
+            {/* Cotação Automática USD + IBOV */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <div
+                className="flex items-center gap-1.5 bg-[#161920] px-2.5 py-1.5 rounded-xl border border-zinc-800"
+                title="Cotação automática USD/BRL (clique no ícone de atualizar para sincronizar agora)"
+              >
+                <DollarSign className="w-3.5 h-3.5 text-[#FF6B00]" />
+                <span className="text-[11px] text-zinc-400">USD:</span>
+                <span className="text-xs font-bold text-white">
+                  R$ {usdRate.toFixed(2).replace('.', ',')}
+                </span>
+                <span
+                  className={`text-[10px] font-semibold ${
+                    usdChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {usdChangePct >= 0 ? '+' : ''}
+                  {usdChangePct.toFixed(2)}%
+                </span>
+              </div>
+
+              <button
+                onClick={() => fetchMarketHeaderIndicators(false)}
+                className="flex items-center gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
+                title="Ibovespa (clique para atualizar USD e IBOV)"
+              >
+                <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-[11px] text-zinc-400">IBOV:</span>
+                <span className="text-xs font-bold text-white">
+                  {ibovPoints.toLocaleString('pt-BR')}
+                </span>
+                <span
+                  className={`text-[10px] font-semibold ${
+                    ibovChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {ibovChangePct >= 0 ? '+' : ''}
+                  {ibovChangePct.toFixed(2)}%
+                </span>
+              </button>
             </div>
           </div>
         </div>
