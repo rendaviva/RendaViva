@@ -1015,13 +1015,14 @@ export default function App() {
     lastDiv: '0.10',
     qty: '320'
   });
+  const [simUserEditedDiv, setSimUserEditedDiv] = useState(false);
 
   const fiiAssets = useMemo(
     () => assets.filter((a) => a.category === 'FIIs'),
     [assets]
   );
 
-  const fetchAutoFiiDividend = async (fiiTicker, fallbackPrice, fallbackDiv) => {
+  const fetchAutoFiiDividend = async (fiiTicker, fallbackPrice, fallbackDiv, forceDiv = false) => {
     const clean = String(fiiTicker || '').trim().toUpperCase();
     if (!clean) return;
     let resolvedPrice = fallbackPrice;
@@ -1057,7 +1058,12 @@ export default function App() {
       return {
         ...prev,
         price: resolvedPrice > 0 ? String(resolvedPrice) : prev.price,
-        lastDiv: resolvedDiv > 0 ? String(resolvedDiv) : prev.lastDiv
+        lastDiv:
+          forceDiv || !simUserEditedDiv
+            ? resolvedDiv > 0
+              ? String(resolvedDiv)
+              : prev.lastDiv
+            : prev.lastDiv
       };
     });
   };
@@ -1076,6 +1082,7 @@ export default function App() {
     const autoDiv = found.lastDiv > 0 ? found.lastDiv : (preset?.lastDiv ?? 0.10);
     const autoPrice = found.currentPrice > 0 ? found.currentPrice : (preset?.price ?? 10.0);
 
+    setSimUserEditedDiv(false);
     setSimCustomOverride({
       ticker: found.ticker,
       price: String(autoPrice),
@@ -1083,9 +1090,9 @@ export default function App() {
       qty: String(found.qty || 100)
     });
 
-    fetchAutoFiiDividend(found.ticker, autoPrice, autoDiv);
+    fetchAutoFiiDividend(found.ticker, autoPrice, autoDiv, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSimTicker, fiiAssets]);
+  }, [selectedSimTicker]);
 
   useEffect(() => {
     localStorage.setItem('rendaviva_assets', JSON.stringify(assets));
@@ -3563,6 +3570,7 @@ export default function App() {
                       const fallbackFii = FII_FALLBACK_DIVS[val];
                       const nextDiv = matchedFii?.lastDiv > 0 ? matchedFii.lastDiv : fallbackFii?.lastDiv;
                       const nextPrice = matchedFii?.currentPrice > 0 ? matchedFii.currentPrice : fallbackFii?.price;
+                      setSimUserEditedDiv(false);
                       setSimCustomOverride((prev) => ({
                         ...prev,
                         ticker: val,
@@ -3570,7 +3578,7 @@ export default function App() {
                         price: nextPrice !== undefined ? String(nextPrice) : prev.price
                       }));
                       if (/^[A-Z]{4}11$/.test(val)) {
-                        fetchAutoFiiDividend(val, nextPrice || 100, nextDiv || 0.85);
+                        fetchAutoFiiDividend(val, nextPrice || 100, nextDiv || 0.85, true);
                       }
                     }}
                     placeholder="Ex: MXRF11"
@@ -3579,15 +3587,18 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] text-emerald-400 font-semibold mb-1">
-                    Dividendo Automático (R$)
+                    Dividendo / Cota (R$)
                   </label>
                   <input
                     type="text"
                     inputMode="decimal"
+                    placeholder="0.10"
                     value={simCustomOverride.lastDiv}
-                    onChange={(e) =>
-                      setSimCustomOverride((prev) => ({ ...prev, lastDiv: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/[^0-9.,]/g, '');
+                      setSimUserEditedDiv(true);
+                      setSimCustomOverride((prev) => ({ ...prev, lastDiv: val }));
+                    }}
                     className="w-full bg-zinc-950 border border-emerald-500/40 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-emerald-400 focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
