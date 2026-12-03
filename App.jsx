@@ -706,9 +706,41 @@ export default function App() {
     }
   };
 
+  const isAllowedStockTicker = (ticker) => {
+    const clean = String(ticker || '').trim().toUpperCase();
+    if (!clean) return false;
+    // Verifica se o ativo já está cadastrado na carteira em uma classe que não seja Ações BR ou Stocks
+    const inPortfolio = assets.find((a) => a.ticker.toUpperCase() === clean);
+    if (inPortfolio && inPortfolio.category !== 'Ações BR' && inPortfolio.category !== 'Stocks') {
+      return false;
+    }
+    // Bloqueia explicitamente FIIs/FiAgros/ETFs terminados em 11 ou 39 (ex: MXRF11, HGLG11, KNCA11, BOVA11, IVVB11)
+    // Exceto units de ações conhecidas na B3 (TAEE11, SANB11, KLBN11, ALUP11, SULA11, ENGI11, BPAC11, BIDI11, PSSA11, RAPT11, IGTI11)
+    const allowedUnits11 = new Set([
+      'TAEE11', 'SANB11', 'KLBN11', 'ALUP11', 'ENGI11', 'BPAC11', 'IGTI11', 'TIET11', 'SAPR11', 'CPLE11'
+    ]);
+    if (/^[A-Z]{4}(11|12|13|14|15|39)$/.test(clean) && !allowedUnits11.has(clean)) {
+      return false;
+    }
+    // Bloqueia criptos e termos de renda fixa comuns
+    const blockedKeywords = ['BTC', 'ETH', 'SOL', 'USDT', 'USDC', 'TESOURO', 'CDB', 'LCI', 'LCA', 'SELIC', 'BOND', 'DEPOSIT'];
+    if (blockedKeywords.some((kw) => clean === kw || clean.includes(kw))) {
+      return false;
+    }
+    // Aceita ações B3 (ex: PETR4, VALE3, BBAS3, ITUB4, BBDC3, WEGE3, TAEE11) ou stocks (ex: AAPL, MSFT, KO)
+    const isB3Stock = /^[A-Z]{4}(3|4|5|6)$/.test(clean) || allowedUnits11.has(clean);
+    const isUSStock = /^[A-Z]{1,5}(\.[A-Z]{1,2})?$/.test(clean);
+    return isB3Stock || isUSStock;
+  };
+
   const handleAnalyzeTickerLookup = async (rawTicker) => {
     const clean = String(rawTicker || '').trim().toUpperCase();
     if (!clean) return;
+    if (!isAllowedStockTicker(clean)) {
+      setSyncMessage(`O ticker "${clean}" não é uma ação. Esta análise aceita somente Ações (ex: PETR4, VALE3, BBAS3, AAPL) — FIIs e outros ativos não são aceitos.`);
+      setTimeout(() => setSyncMessage(''), 5500);
+      return;
+    }
     setIsFetchingStockTicker(true);
     setSyncMessage('');
 
@@ -744,6 +776,20 @@ export default function App() {
         const data = await res.json();
         const q = data?.results?.[0];
         if (q) {
+          const longOrShort = `${q.longName || ''} ${q.shortName || ''}`.toUpperCase();
+          if (
+            longOrShort.includes('FII ') ||
+            longOrShort.includes('FDO INV IMOB') ||
+            longOrShort.includes('FUNDO DE INVESTIMENTO IMOBILIARIO') ||
+            longOrShort.includes('FIAGRO') ||
+            longOrShort.includes('ETF') ||
+            longOrShort.includes('REIT')
+          ) {
+            setIsFetchingStockTicker(false);
+            setSyncMessage(`"${clean}" é um FII/ETF/REIT. Nesta aba só são aceitas Ações!`);
+            setTimeout(() => setSyncMessage(''), 5500);
+            return;
+          }
           if (typeof q.regularMarketPrice === 'number' && q.regularMarketPrice > 0) {
             price = Number(q.regularMarketPrice.toFixed(2));
           }
@@ -3577,7 +3623,7 @@ export default function App() {
                           type="text"
                           value={tickerSearchInput}
                           onChange={(e) => setTickerSearchInput(e.target.value.toUpperCase())}
-                          placeholder="Ex: PETR4, VALE3, WEGE3"
+                          placeholder="Somente Ações (ex: PETR4, BBAS3)"
                           className="w-full bg-zinc-950 border border-zinc-700 focus:border-[#FF6B00] rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold text-white uppercase focus:outline-none"
                         />
                       </div>
