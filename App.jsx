@@ -998,6 +998,24 @@ export default function App() {
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
   const [yearsSim, setYearsSim] = useState(10);
+  const [simCustomOverride, setSimCustomOverride] = useState({
+    ticker: '',
+    price: '',
+    lastDiv: '',
+    qty: ''
+  });
+
+  useEffect(() => {
+    const found = assets.find((a) => a.ticker === selectedSimTicker) || assets[0];
+    if (found) {
+      setSimCustomOverride({
+        ticker: found.ticker,
+        price: String(found.currentPrice),
+        lastDiv: String(found.lastDiv),
+        qty: String(found.qty)
+      });
+    }
+  }, [selectedSimTicker, assets]);
 
   useEffect(() => {
     localStorage.setItem('rendaviva_assets', JSON.stringify(assets));
@@ -1925,9 +1943,35 @@ export default function App() {
     ? assets
     : assets.filter((a) => a.category === categoryFilter);
 
-  // Simulador Magic Number & Bola de Neve
-  const simAsset = assets.find((a) => a.ticker === selectedSimTicker) || assets[0];
-  const magicNumber = simAsset && simAsset.lastDiv > 0
+  // Simulador Magic Number & Bola de Neve (com edição livre de ativo e dividendo)
+  const baseSimAsset = assets.find((a) => a.ticker === selectedSimTicker) || assets[0] || {
+    ticker: 'PETR4',
+    name: 'Ativo Simulado',
+    category: 'Ações BR',
+    currency: 'BRL',
+    qty: 100,
+    avgPrice: 35,
+    currentPrice: 35,
+    lastDiv: 0.35,
+    payDay: 15
+  };
+
+  const simAsset = useMemo(() => {
+    const parsedPrice = parseFloat(String(simCustomOverride.price).replace(',', '.'));
+    const parsedDiv = parseFloat(String(simCustomOverride.lastDiv).replace(',', '.'));
+    const parsedQty = parseFloat(String(simCustomOverride.qty).replace(',', '.'));
+    const cleanTicker = String(simCustomOverride.ticker || baseSimAsset.ticker || 'ATIVO').trim().toUpperCase();
+
+    return {
+      ...baseSimAsset,
+      ticker: cleanTicker || 'ATIVO',
+      currentPrice: !isNaN(parsedPrice) && parsedPrice >= 0 ? parsedPrice : baseSimAsset.currentPrice,
+      lastDiv: !isNaN(parsedDiv) && parsedDiv >= 0 ? parsedDiv : baseSimAsset.lastDiv,
+      qty: !isNaN(parsedQty) && parsedQty >= 0 ? parsedQty : baseSimAsset.qty
+    };
+  }, [baseSimAsset, simCustomOverride]);
+
+  const magicNumber = simAsset && simAsset.lastDiv > 0 && simAsset.currentPrice > 0
     ? Math.ceil(simAsset.currentPrice / simAsset.lastDiv)
     : 0;
   const magicInvestment = simAsset ? magicNumber * simAsset.currentPrice : 0;
@@ -2164,7 +2208,7 @@ export default function App() {
               { id: 'patrimony', label: 'Patrimônio', icon: BarChart3, badge: !isPro && 'Pro' },
               { id: 'goals', label: 'Metas', icon: Target, badge: !isPro && 'Pro' },
               { id: 'simulator', label: 'Simulador', icon: Calculator, badge: !isPro && 'Pro' },
-              { id: 'valuation', label: 'Análise Ações', icon: Search, badge: !isPro && 'Pro' },
+              { id: 'valuation', label: 'Análise de Ações', icon: Search, badge: !isPro && 'Pro' },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' }
             ].map((tab) => {
               const Icon = tab.icon;
@@ -3410,7 +3454,7 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs text-zinc-400 mb-1.5">Ativo Base da Simulação</label>
+                <label className="block text-xs text-zinc-400 mb-1.5">Carregar Ativo da Carteira</label>
                 <select
                   value={selectedSimTicker}
                   onChange={(e) => setSelectedSimTicker(e.target.value)}
@@ -3422,6 +3466,60 @@ export default function App() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 bg-zinc-900/60 border border-zinc-800 rounded-xl p-3.5">
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">Ativo (Ticker)</label>
+                  <input
+                    type="text"
+                    value={simCustomOverride.ticker}
+                    onChange={(e) =>
+                      setSimCustomOverride((prev) => ({ ...prev, ticker: e.target.value.toUpperCase() }))
+                    }
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-white uppercase focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">
+                    Dividendo / Cota ({simAsset.currency})
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={simCustomOverride.lastDiv}
+                    onChange={(e) =>
+                      setSimCustomOverride((prev) => ({ ...prev, lastDiv: e.target.value }))
+                    }
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-emerald-400 focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">
+                    Preço do Ativo ({simAsset.currency})
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={simCustomOverride.price}
+                    onChange={(e) =>
+                      setSimCustomOverride((prev) => ({ ...prev, price: e.target.value }))
+                    }
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">Cotas / Unid. Iniciais</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={simCustomOverride.qty}
+                    onChange={(e) =>
+                      setSimCustomOverride((prev) => ({ ...prev, qty: e.target.value }))
+                    }
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
               </div>
 
               <div>
