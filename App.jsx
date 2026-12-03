@@ -1407,6 +1407,17 @@ export default function App() {
     setUsdRate(5.75);
   };
 
+  const clearPortfolioData = () => {
+    setAssets([]);
+    setDividends([]);
+    setNotifiedDividendIds([]);
+    localStorage.setItem('rendaviva_assets', JSON.stringify([]));
+    localStorage.setItem('rendaviva_dividends', JSON.stringify([]));
+    localStorage.setItem('rendaviva_notified_divs', JSON.stringify([]));
+    setSyncMessage('Carteira zerada! Agora você pode adicionar seus ativos do zero.');
+    setTimeout(() => setSyncMessage(''), 4500);
+  };
+
   const filteredAssets = categoryFilter === 'Todos'
     ? assets
     : assets.filter((a) => a.category === categoryFilter);
@@ -2258,6 +2269,13 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60 text-sm">
+                    {filteredAssets.length === 0 && (
+                      <tr>
+                        <td colSpan="10" className="py-10 px-4 text-center text-zinc-400 text-xs">
+                          Nenhum ativo nesta carteira ainda. Clique em <strong className="text-white">+ Novo Ativo</strong> para começar uma nova carteira do zero.
+                        </td>
+                      </tr>
+                    )}
                     {filteredAssets.map((asset) => {
                       const total = asset.qty * asset.currentPrice;
                       const yoc = asset.avgPrice > 0 ? ((asset.lastDiv * 12) / asset.avgPrice) * 100 : 0;
@@ -2329,7 +2347,14 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-4">
+              <button
+                onClick={clearPortfolioData}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Zerar Carteira
+              </button>
               <button
                 onClick={resetDemoData}
                 className="text-xs text-zinc-500 hover:text-zinc-300 underline cursor-pointer"
