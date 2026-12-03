@@ -1537,30 +1537,7 @@ export default function App() {
               <Key className="w-4 h-4" />
             </button>
 
-            <button
-              onClick={exportBackupJSON}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#161920] border border-zinc-800 text-xs text-zinc-300 hover:text-white cursor-pointer"
-              title="Exportar Backup JSON"
-            >
-              <Download className="w-3.5 h-3.5 text-[#FF6B00]" />
-              <span className="hidden sm:inline">Backup</span>
-            </button>
 
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#161920] border border-zinc-800 text-xs text-zinc-300 hover:text-white cursor-pointer"
-              title="Restaurar Backup JSON"
-            >
-              <Upload className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden sm:inline">Restaurar</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json"
-              onChange={handleImportBackupJSON}
-              className="hidden"
-            />
 
             {/* Cotações em 2 linhas: Linha 1 (USD + IBOV) e Linha 2 (BTC + S&P 500) */}
             <div className="flex flex-col gap-1.5">
