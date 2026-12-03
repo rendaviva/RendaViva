@@ -755,12 +755,88 @@ export default function App() {
     return isB3Stock || isUSStock;
   };
 
+  const fetchLiveStockPriceAnywhere = async (symbol) => {
+    const upper = String(symbol || '').trim().toUpperCase();
+    if (!upper) return null;
+
+    // Fonte 1: brapi.dev
+    try {
+      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
+      const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(upper)}${tokenParam}`);
+      if (res.ok) {
+        const data = await res.json();
+        const q = data?.results?.[0];
+        if (q && typeof q.regularMarketPrice === 'number' && q.regularMarketPrice > 0) {
+          return {
+            price: Number(q.regularMarketPrice.toFixed(2)),
+            name: q.longName || q.shortName || null,
+            source: 'Brapi'
+          };
+        }
+      }
+    } catch {
+      // tenta próxima fonte
+    }
+
+    // Fonte 2: Yahoo Finance Chart API (via proxy allorigins) — funciona para qualquer ação B3 (.SA) ou EUA
+    try {
+      const yahooTicker = /^[A-Z]{4,5}(3|4|5|6|11)$/.test(upper) ? `${upper}.SA` : upper;
+      const yUrl = encodeURIComponent(
+        `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooTicker)}?interval=1d&range=5d&_=${Date.now()}`
+      );
+      const proxyRes = await fetch(`https://api.allorigins.win/get?url=${yUrl}`);
+      if (proxyRes.ok) {
+        const wrapper = await proxyRes.json();
+        const parsed = JSON.parse(wrapper.contents);
+        const meta = parsed?.chart?.result?.[0]?.meta;
+        const p = meta?.regularMarketPrice;
+        if (typeof p === 'number' && p > 0) {
+          return {
+            price: Number(p.toFixed(2)),
+            name: meta?.shortName || meta?.longName || null,
+            source: 'Yahoo Finance'
+          };
+        }
+      }
+    } catch {
+      // tenta próxima fonte
+    }
+
+    // Fonte 3: Stooq CSV (via proxy allorigins) — ex: csmg3.sa
+    try {
+      const stooqSym = /^[A-Z]{4,5}(3|4|5|6|11)$/.test(upper)
+        ? `${upper.toLowerCase()}.sa`
+        : `${upper.toLowerCase()}.us`;
+      const sUrl = encodeURIComponent(`https://stooq.com/q/l/?s=${encodeURIComponent(stooqSym)}&f=sd2t2ohlcv&h&e=csv`);
+      const sRes = await fetch(`https://api.allorigins.win/get?url=${sUrl}`);
+      if (sRes.ok) {
+        const sWrapper = await sRes.json();
+        const lines = String(sWrapper.contents || '').trim().split(/\r?\n/);
+        if (lines.length >= 2) {
+          const cols = lines[1].split(',');
+          const closePrice = parseFloat(cols[6]);
+          if (!isNaN(closePrice) && closePrice > 0) {
+            return {
+              price: Number(closePrice.toFixed(2)),
+              name: null,
+              source: 'Stooq'
+            };
+          }
+        }
+      }
+    } catch {
+      // sem fonte disponível no momento
+    }
+
+    return null;
+  };
+
   const handleAnalyzeTickerLookup = async (rawTicker) => {
     let clean = String(rawTicker || '').trim().toUpperCase();
     if (clean === 'CSMG') clean = 'CSMG3';
     if (!clean) return;
     if (!isAllowedStockTicker(clean)) {
-      setSyncMessage(`O ticker "${clean}" não é uma ação. Esta análise aceita somente Ações (ex: PETR4, VALE3, BBAS3, AAPL) — FIIs e outros ativos não são aceitos.`);
+      setSyncMessage(`O ticker "${clean}" não é uma ação. Esta análise aceita somente Ações (ex: PETR4, VALE3, BBAS3, CSMG3, AAPL) — FIIs e outros ativos não são aceitos.`);
       setTimeout(() => setSyncMessage(''), 5500);
       return;
     }
@@ -787,9 +863,22 @@ export default function App() {
       fromCatalog?.summary ??
       `Análise fundamentalista gerada para ${name} (${clean}). Avalie o lucro por ação (LPA), patrimônio líquido (VPA), previsibilidade de dividendos e alavancagem financeira antes de investir.`;
 
+    let liveQuoteInfo = null;
     let liveFundamentalsFetched = false;
 
-    // 1. Consulta brapi.dev com módulos fundamentalistas
+    // 1. Tenta puxar cotação atual de múltiplas fontes públicas (Brapi / Yahoo / Stooq)
+    liveQuoteInfo = await fetchLiveStockPriceAnywhere(clean);
+    if (liveQuoteInfo && liveQuoteInfo.price > 0) {
+      price = liveQuoteInfo.price;
+      if (liveQuoteInfo.name) name = liveQuoteInfo.name;
+      if (!fromCatalog) {
+        lpa = Number((price / 8.5).toFixed(2));
+        vpa = Number((price * 0.9).toFixed(2));
+        dps12m = Number((price * 0.065).toFixed(2));
+      }
+    }
+
+    // 2. Consulta brapi.dev com módulos fundamentalistas
     try {
       const tokenQuery = brapiToken.trim() ? `&token=${encodeURIComponent(brapiToken.trim())}` : '';
       const res = await fetch(
@@ -815,6 +904,7 @@ export default function App() {
           }
           if (typeof q.regularMarketPrice === 'number' && q.regularMarketPrice > 0) {
             price = Number(q.regularMarketPrice.toFixed(2));
+            liveQuoteInfo = { price, source: 'Brapi' };
           }
           name = q.longName || q.shortName || name;
 
@@ -872,62 +962,7 @@ export default function App() {
         }
       }
     } catch {
-      // tenta fallback abaixo
-    }
-
-    // 2. Fallback via Yahoo Finance quoteSummary se fundamentos não vieram da Brapi
-    if (!liveFundamentalsFetched) {
-      try {
-        const sym = clean.includes('.') ? clean : `${clean}.SA`;
-        const yUrl = encodeURIComponent(
-          `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=defaultKeyStatistics,financialData,summaryDetail,assetProfile&_=${Date.now()}`
-        );
-        const proxyRes = await fetch(`https://api.allorigins.win/get?url=${yUrl}`);
-        if (proxyRes.ok) {
-          const wrapper = await proxyRes.json();
-          const parsed = JSON.parse(wrapper.contents);
-          const result = parsed?.quoteSummary?.result?.[0];
-          const ks = result?.defaultKeyStatistics || {};
-          const fd = result?.financialData || {};
-          const sd = result?.summaryDetail || {};
-          const ap = result?.assetProfile || {};
-
-          const yPrice = fd?.currentPrice?.raw ?? sd?.regularMarketPrice?.raw;
-          if (typeof yPrice === 'number' && yPrice > 0) {
-            price = Number(yPrice.toFixed(2));
-          }
-          if (typeof ks?.trailingEps?.raw === 'number' && ks.trailingEps.raw !== 0) {
-            lpa = Number(ks.trailingEps.raw.toFixed(2));
-            liveFundamentalsFetched = true;
-          }
-          if (typeof ks?.bookValue?.raw === 'number' && ks.bookValue.raw !== 0) {
-            vpa = Number(ks.bookValue.raw.toFixed(2));
-            liveFundamentalsFetched = true;
-          }
-          if (typeof fd?.returnOnEquity?.raw === 'number') {
-            roe = Number((fd.returnOnEquity.raw * 100).toFixed(1));
-            liveFundamentalsFetched = true;
-          }
-          if (typeof fd?.profitMargins?.raw === 'number') {
-            netMargin = Number((fd.profitMargins.raw * 100).toFixed(1));
-            liveFundamentalsFetched = true;
-          }
-          if (typeof fd?.debtToEquity?.raw === 'number') {
-            debtEbitda = Number((fd.debtToEquity.raw / 100).toFixed(2));
-          }
-          if (typeof sd?.dividendRate?.raw === 'number' && sd.dividendRate.raw > 0) {
-            dps12m = Number(sd.dividendRate.raw.toFixed(2));
-          }
-          if (typeof sd?.payoutRatio?.raw === 'number') {
-            payout = Number((sd.payoutRatio.raw * 100).toFixed(0));
-          }
-          if (typeof ap?.longBusinessSummary === 'string' && ap.longBusinessSummary.trim().length > 20) {
-            summary = ap.longBusinessSummary.trim();
-          }
-        }
-      } catch {
-        // mantém base atual se indisponível
-      }
+      // mantém cotação já obtida
     }
 
     const p_l = lpa > 0 ? Number((price / lpa).toFixed(2)) : 0;
@@ -954,11 +989,11 @@ export default function App() {
     setSelectedAnalysisTicker('CUSTOM');
     setIsFetchingStockTicker(false);
     setSyncMessage(
-      liveFundamentalsFetched
-        ? `Fundamentos de ${clean} atualizados automaticamente via API!`
+      liveQuoteInfo
+        ? `Cotação de ${clean} puxada (${liveQuoteInfo.source}: R$ ${price.toFixed(2).replace('.', ',')}) e análise recalculada!`
         : `Dados de ${clean} carregados. Você também pode ajustar qualquer indicador manualmente abaixo.`
     );
-    setTimeout(() => setSyncMessage(''), 4000);
+    setTimeout(() => setSyncMessage(''), 4500);
   };
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
