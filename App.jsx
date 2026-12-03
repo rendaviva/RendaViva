@@ -29,7 +29,10 @@ import {
   CheckCircle,
   Shield,
   CreditCard,
-  Building
+  Building,
+  Target,
+  Award,
+  Edit3
 } from 'lucide-react';
 
 const ASSET_CATEGORIES = [
@@ -442,6 +445,24 @@ export default function App() {
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [billingPeriod, setBillingPeriod] = useState('monthly'); // 'monthly' | 'yearly'
 
+  // METAS EXCLUSIVAS PRO (RENDA PASSIVA & PATRIMÔNIO)
+  const [incomeGoal, setIncomeGoal] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_income_goal');
+    return saved ? parseFloat(saved) : 1500;
+  });
+  const [patrimonyGoal, setPatrimonyGoal] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_patrimony_goal');
+    return saved ? parseFloat(saved) : 150000;
+  });
+  const [editingIncomeGoal, setEditingIncomeGoal] = useState(false);
+  const [incomeGoalDraft, setIncomeGoalDraft] = useState('');
+  const [editingPatrimonyGoal, setEditingPatrimonyGoal] = useState(false);
+  const [patrimonyGoalDraft, setPatrimonyGoalDraft] = useState('');
+  const [goalMonthlyAporte, setGoalMonthlyAporte] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_goal_aporte');
+    return saved ? parseFloat(saved) : 1000;
+  });
+
   const [usdRate, setUsdRate] = useState(() => {
     const saved = localStorage.getItem('rendaviva_usd');
     return saved ? parseFloat(saved) : 5.75;
@@ -523,6 +544,18 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('rendaviva_is_pro', String(isPro));
   }, [isPro]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_income_goal', String(incomeGoal));
+  }, [incomeGoal]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_patrimony_goal', String(patrimonyGoal));
+  }, [patrimonyGoal]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_goal_aporte', String(goalMonthlyAporte));
+  }, [goalMonthlyAporte]);
 
   const handleCategoryChangeInModal = (cat) => {
     const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit'].includes(cat);
@@ -635,6 +668,9 @@ export default function App() {
       app: 'RendaViva',
       exportedAt: new Date().toISOString(),
       usdRate,
+      incomeGoal,
+      patrimonyGoal,
+      goalMonthlyAporte,
       assets,
       dividends,
       benchmarks
@@ -661,6 +697,9 @@ export default function App() {
         if (Array.isArray(parsed.dividends)) setDividends(parsed.dividends);
         if (Array.isArray(parsed.benchmarks)) setBenchmarks(parsed.benchmarks);
         if (typeof parsed.usdRate === 'number') setUsdRate(parsed.usdRate);
+        if (typeof parsed.incomeGoal === 'number') setIncomeGoal(parsed.incomeGoal);
+        if (typeof parsed.patrimonyGoal === 'number') setPatrimonyGoal(parsed.patrimonyGoal);
+        if (typeof parsed.goalMonthlyAporte === 'number') setGoalMonthlyAporte(parsed.goalMonthlyAporte);
         setSyncMessage('Backup restaurado com sucesso!');
         setTimeout(() => setSyncMessage(''), 4000);
       } catch {
@@ -1098,6 +1137,7 @@ export default function App() {
               { id: 'portfolio', label: 'Carteira', icon: Wallet },
               { id: 'dividends', label: 'Proventos', icon: Calendar },
               { id: 'patrimony', label: 'Patrimônio', icon: BarChart3, badge: !isPro && 'Pro' },
+              { id: 'goals', label: 'Metas', icon: Target, badge: !isPro && 'Pro' },
               { id: 'simulator', label: 'Simulador', icon: Calculator },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' }
             ].map((tab) => {
@@ -1756,6 +1796,329 @@ export default function App() {
                 </table>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* TAB METAS (EXCLUSIVA PRO: META DE RENDA PASSIVA + META DE PATRIMÔNIO) */}
+        {activeTab === 'goals' && (
+          <div className="space-y-6 relative min-h-[540px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
+
+            {/* Cabeçalho da Aba Metas + Aporte Mensal Planejado */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/30 flex items-center justify-center shrink-0">
+                  <Target className="w-5 h-5 text-[#FF6B00]" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-white">Painel de Metas Financeiras</h2>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FF6B00] text-white">
+                      Pro
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-400">
+                    Acompanhe o progresso rumo à sua liberdade financeira e patrimônio alvo
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 bg-zinc-900/90 border border-zinc-800 rounded-xl px-3.5 py-2">
+                <span className="text-xs text-zinc-400">Aporte Mensal Planejado (R$):</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="50"
+                  value={goalMonthlyAporte}
+                  onChange={(e) => setGoalMonthlyAporte(Math.max(0, Number(e.target.value)))}
+                  className="w-24 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-[#FF6B00]"
+                />
+              </div>
+            </div>
+
+            {/* Cards Principais das Duas Metas */}
+            {(() => {
+              const currentPassive = metrics.projectedMonthlyBRL;
+              const incomePct = incomeGoal > 0 ? Math.min(100, (currentPassive / incomeGoal) * 100) : 0;
+              const incomeMissing = Math.max(0, incomeGoal - currentPassive);
+
+              const currentPatrimony = metrics.totalMarketBRL;
+              const patrimonyPct = patrimonyGoal > 0 ? Math.min(100, (currentPatrimony / patrimonyGoal) * 100) : 0;
+              const patrimonyMissing = Math.max(0, patrimonyGoal - currentPatrimony);
+
+              // Estimativa de tempo (meses) considerando reinvestimento + aporte mensal + YoC atual (mínimo 8% a.a.)
+              const annualRate = Math.max(metrics.portfolioDY, 8) / 100;
+              const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
+
+              const estimateMonthsToTarget = (startVal, targetVal) => {
+                if (startVal >= targetVal) return 0;
+                if (goalMonthlyAporte <= 0 && monthlyRate <= 0) return null;
+                let val = startVal;
+                let months = 0;
+                while (val < targetVal && months < 600) {
+                  val = val * (1 + monthlyRate) + goalMonthlyAporte;
+                  months++;
+                }
+                return months >= 600 ? null : months;
+              };
+
+              // Patrimônio necessário para gerar a meta de renda passiva no DY atual
+              const requiredPatrimonyForIncome = annualRate > 0 ? (incomeGoal * 12) / annualRate : 0;
+              const monthsToIncome = estimateMonthsToTarget(currentPatrimony, requiredPatrimonyForIncome);
+              const monthsToPatrimony = estimateMonthsToTarget(currentPatrimony, patrimonyGoal);
+
+              const formatETA = (m) => {
+                if (m === 0) return 'Meta atingida!';
+                if (m === null) return 'Aumente o aporte mensal';
+                const yrs = Math.floor(m / 12);
+                const rem = m % 12;
+                if (yrs === 0) return `~${rem} ${rem === 1 ? 'mês' : 'meses'}`;
+                if (rem === 0) return `~${yrs} ${yrs === 1 ? 'ano' : 'anos'}`;
+                return `~${yrs}a e ${rem}m`;
+              };
+
+              const milestones = [25, 50, 75, 100];
+
+              return (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* CARD 1: META DE RENDA PASSIVA */}
+                  <div className="bg-[#161920] border border-zinc-800/90 rounded-2xl p-6 flex flex-col justify-between space-y-6">
+                    <div className="space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                            <TrendingUp className="w-3.5 h-3.5" />
+                            Meta 01 • Fluxo Mensal
+                          </span>
+                          <h3 className="text-lg font-bold text-white mt-0.5">Meta de Renda Passiva</h3>
+                        </div>
+
+                        {editingIncomeGoal ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoFocus
+                              placeholder="Ex: 3000"
+                              value={incomeGoalDraft}
+                              onChange={(e) => setIncomeGoalDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const val = parseFloat(String(incomeGoalDraft).replace(',', '.'));
+                                  if (!isNaN(val) && val > 0) setIncomeGoal(val);
+                                  setEditingIncomeGoal(false);
+                                }
+                                if (e.key === 'Escape') setEditingIncomeGoal(false);
+                              }}
+                              className="w-28 bg-zinc-950 border border-[#FF6B00] rounded-lg px-2.5 py-1 text-xs font-bold text-white focus:outline-none"
+                            />
+                            <button
+                              onClick={() => {
+                                const val = parseFloat(String(incomeGoalDraft).replace(',', '.'));
+                                if (!isNaN(val) && val > 0) setIncomeGoal(val);
+                                setEditingIncomeGoal(false);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#FF6B00] text-white text-xs font-bold cursor-pointer"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setIncomeGoalDraft(String(incomeGoal));
+                              setEditingIncomeGoal(true);
+                            }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-[#FF6B00]" />
+                            Editar Meta
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Valores Atual vs Alvo */}
+                      <div className="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-4 flex flex-wrap items-end justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] text-zinc-400 block">Renda Mensal Atual (Est.)</span>
+                          <span className="text-2xl font-extrabold text-emerald-400">{formatBRL(currentPassive)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[11px] text-zinc-400 block">Objetivo Mensal</span>
+                          <span className="text-lg font-bold text-white">{formatBRL(incomeGoal)}</span>
+                        </div>
+                      </div>
+
+                      {/* Barra de Progresso */}
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5">
+                          <span className="text-zinc-400">Progresso concluído</span>
+                          <span className="font-extrabold text-emerald-400">{incomePct.toFixed(1)}%</span>
+                        </div>
+                        <div className="w-full h-3.5 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800 p-0.5">
+                          <div
+                            style={{ width: `${incomePct}%` }}
+                            className="h-full bg-gradient-to-r from-emerald-500 to-teal-300 rounded-full transition-all duration-500"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Marcos (25%, 50%, 75%, 100%) */}
+                      <div className="grid grid-cols-4 gap-2">
+                        {milestones.map((m) => {
+                          const reached = incomePct >= m;
+                          return (
+                            <div
+                              key={m}
+                              className={`rounded-xl p-2 text-center border text-xs ${
+                                reached
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-zinc-900/60 border-zinc-800 text-zinc-500'
+                              }`}
+                            >
+                              <div className="font-bold">{m}%</div>
+                              <div className="text-[10px] truncate">{formatBRL((incomeGoal * m) / 100)}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Resumo e Previsão */}
+                    <div className="pt-4 border-t border-zinc-800 grid grid-cols-2 gap-3 text-xs">
+                      <div className="bg-zinc-900/70 rounded-xl p-3 border border-zinc-800/80">
+                        <span className="text-zinc-400 block text-[11px]">Falta alcançar</span>
+                        <strong className="text-white text-sm">
+                          {incomeMissing === 0 ? 'Concluído!' : `${formatBRL(incomeMissing)}/mês`}
+                        </strong>
+                      </div>
+                      <div className="bg-zinc-900/70 rounded-xl p-3 border border-zinc-800/80">
+                        <span className="text-zinc-400 block text-[11px]">Previsão estimada</span>
+                        <strong className="text-[#FF6B00] text-sm">{formatETA(monthsToIncome)}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* CARD 2: META DE PATRIMÔNIO */}
+                  <div className="bg-[#161920] border border-zinc-800/90 rounded-2xl p-6 flex flex-col justify-between space-y-6">
+                    <div className="space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FF6B00] flex items-center gap-1.5">
+                            <Award className="w-3.5 h-3.5" />
+                            Meta 02 • Acúmulo Total
+                          </span>
+                          <h3 className="text-lg font-bold text-white mt-0.5">Meta de Patrimônio</h3>
+                        </div>
+
+                        {editingPatrimonyGoal ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              autoFocus
+                              placeholder="Ex: 250000"
+                              value={patrimonyGoalDraft}
+                              onChange={(e) => setPatrimonyGoalDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  const val = parseFloat(String(patrimonyGoalDraft).replace(',', '.'));
+                                  if (!isNaN(val) && val > 0) setPatrimonyGoal(val);
+                                  setEditingPatrimonyGoal(false);
+                                }
+                                if (e.key === 'Escape') setEditingPatrimonyGoal(false);
+                              }}
+                              className="w-32 bg-zinc-950 border border-[#FF6B00] rounded-lg px-2.5 py-1 text-xs font-bold text-white focus:outline-none"
+                            />
+                            <button
+                              onClick={() => {
+                                const val = parseFloat(String(patrimonyGoalDraft).replace(',', '.'));
+                                if (!isNaN(val) && val > 0) setPatrimonyGoal(val);
+                                setEditingPatrimonyGoal(false);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#FF6B00] text-white text-xs font-bold cursor-pointer"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setPatrimonyGoalDraft(String(patrimonyGoal));
+                              setEditingPatrimonyGoal(true);
+                            }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-[#FF6B00]" />
+                            Editar Meta
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Valores Atual vs Alvo */}
+                      <div className="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-4 flex flex-wrap items-end justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] text-zinc-400 block">Patrimônio Consolidado</span>
+                          <span className="text-2xl font-extrabold text-[#FF6B00]">{formatBRL(currentPatrimony)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[11px] text-zinc-400 block">Patrimônio Alvo</span>
+                          <span className="text-lg font-bold text-white">{formatBRL(patrimonyGoal)}</span>
+                        </div>
+                      </div>
+
+                      {/* Barra de Progresso */}
+                      <div>
+                        <div className="flex justify-between text-xs mb-1.5">
+                          <span className="text-zinc-400">Progresso concluído</span>
+                          <span className="font-extrabold text-[#FF6B00]">{patrimonyPct.toFixed(1)}%</span>
+                        </div>
+                        <div className="w-full h-3.5 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800 p-0.5">
+                          <div
+                            style={{ width: `${patrimonyPct}%` }}
+                            className="h-full bg-gradient-to-r from-[#FF6B00] to-amber-400 rounded-full transition-all duration-500"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Marcos (25%, 50%, 75%, 100%) */}
+                      <div className="grid grid-cols-4 gap-2">
+                        {milestones.map((m) => {
+                          const reached = patrimonyPct >= m;
+                          return (
+                            <div
+                              key={m}
+                              className={`rounded-xl p-2 text-center border text-xs ${
+                                reached
+                                  ? 'bg-[#FF6B00]/15 border-[#FF6B00]/40 text-amber-300'
+                                  : 'bg-zinc-900/60 border-zinc-800 text-zinc-500'
+                              }`}
+                            >
+                              <div className="font-bold">{m}%</div>
+                              <div className="text-[10px] truncate">{formatBRL((patrimonyGoal * m) / 100)}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Resumo e Previsão */}
+                    <div className="pt-4 border-t border-zinc-800 grid grid-cols-2 gap-3 text-xs">
+                      <div className="bg-zinc-900/70 rounded-xl p-3 border border-zinc-800/80">
+                        <span className="text-zinc-400 block text-[11px]">Falta acumular</span>
+                        <strong className="text-white text-sm">
+                          {patrimonyMissing === 0 ? 'Concluído!' : formatBRL(patrimonyMissing)}
+                        </strong>
+                      </div>
+                      <div className="bg-zinc-900/70 rounded-xl p-3 border border-zinc-800/80">
+                        <span className="text-zinc-400 block text-[11px]">Previsão estimada</span>
+                        <strong className="text-emerald-400 text-sm">{formatETA(monthsToPatrimony)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
