@@ -34,7 +34,8 @@ import {
   Award,
   Edit3,
   ChevronDown,
-  Bitcoin
+  Bitcoin,
+  Bell
 } from 'lucide-react';
 
 const ASSET_CATEGORIES = [
@@ -560,6 +561,16 @@ export default function App() {
   });
 
   const [showPatrimonyAllocation, setShowPatrimonyAllocation] = useState(false);
+  const [showUpcomingDividends, setShowUpcomingDividends] = useState(false);
+  const [dividendToast, setDividendToast] = useState(null);
+  const [notifiedDividendIds, setNotifiedDividendIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('rendaviva_notified_divs');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [selectedSimTicker, setSelectedSimTicker] = useState('MXRF11');
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
@@ -1235,12 +1246,97 @@ export default function App() {
     setAportePrice('');
   };
 
+  useEffect(() => {
+    localStorage.setItem('rendaviva_notified_divs', JSON.stringify(notifiedDividendIds));
+  }, [notifiedDividendIds]);
+
+  const triggerDividendCelebration = (divItem) => {
+    const formattedVal = divItem.amount.toLocaleString(divItem.currency === 'USD' ? 'en-US' : 'pt-BR', {
+      style: 'currency',
+      currency: divItem.currency
+    });
+    const brlInfo =
+      divItem.currency === 'USD'
+        ? ` (~${(divItem.amount * usdRate).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`
+        : '';
+    const msg = `Oba! Você recebeu dividendos do ativo ${divItem.ticker} no valor de ${formattedVal}${brlInfo}!`;
+
+    setDividendToast({
+      id: Date.now(),
+      ticker: divItem.ticker,
+      amountText: `${formattedVal}${brlInfo}`,
+      message: msg
+    });
+
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification('RendaViva — Dividendo na Conta!', {
+          body: msg
+        });
+      } catch {
+        // ignora em navegadores sem suporte a construtor direto
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!dividendToast) return;
+    const timer = setTimeout(() => setDividendToast(null), 7000);
+    return () => clearTimeout(timer);
+  }, [dividendToast]);
+
+  // Verifica automaticamente se algum dividendo provisionado venceu hoje (ou antes) e notifica
+  useEffect(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const dueDivs = dividends.filter(
+      (d) => d.status === 'Provisionado' && d.date <= todayStr && !notifiedDividendIds.includes(d.id)
+    );
+    if (dueDivs.length > 0) {
+      const dueIds = dueDivs.map((d) => d.id);
+      setNotifiedDividendIds((prev) => [...prev, ...dueIds]);
+      setDividends((prev) =>
+        prev.map((d) => (dueIds.includes(d.id) ? { ...d, status: 'Recebido' } : d))
+      );
+      triggerDividendCelebration(dueDivs[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dividends]);
+
   const toggleDividendStatus = (id) => {
+    const target = dividends.find((d) => d.id === id);
+    const willBecomeReceived = target && target.status !== 'Recebido';
+
     setDividends((prev) =>
       prev.map((d) =>
         d.id === id ? { ...d, status: d.status === 'Recebido' ? 'Provisionado' : 'Recebido' } : d
       )
     );
+
+    if (willBecomeReceived && target) {
+      setNotifiedDividendIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+      triggerDividendCelebration(target);
+    }
+  };
+
+  const requestPushNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setSyncMessage('Seu navegador exibe notificações diretamente aqui na tela do app!');
+      setTimeout(() => setSyncMessage(''), 4000);
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      const sample = dividends.find((d) => d.status === 'Provisionado') || dividends[0];
+      if (sample) triggerDividendCelebration(sample);
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      setSyncMessage('Notificações de dividendos ativadas no aparelho!');
+      setTimeout(() => setSyncMessage(''), 4000);
+    } else {
+      setSyncMessage('Avisos visuais ativos dentro do aplicativo.');
+      setTimeout(() => setSyncMessage(''), 4000);
+    }
   };
 
   const generateMonthlyDividends = () => {
@@ -1589,6 +1685,32 @@ export default function App() {
         </div>
       </header>
 
+      {/* Notificação comemorativa de dividendo recebido */}
+      {dividendToast && (
+        <div className="fixed bottom-5 right-4 left-4 sm:left-auto sm:max-w-md z-50 animate-bounce">
+          <div className="bg-gradient-to-r from-emerald-600 to-emerald-500 text-white rounded-2xl p-4 shadow-2xl shadow-emerald-950/60 border border-emerald-300/40 flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-5 h-5 text-white" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-100">
+                Dividendo na Conta!
+              </div>
+              <p className="text-sm font-bold leading-snug mt-0.5">
+                {dividendToast.message}
+              </p>
+            </div>
+            <button
+              onClick={() => setDividendToast(null)}
+              className="text-white/80 hover:text-white p-1 cursor-pointer shrink-0"
+              title="Fechar aviso"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Banner de feedback */}
       {syncMessage && (
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4">
@@ -1754,17 +1876,150 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-                <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
-                  <span>PROVENTOS DO MÊS (DEZ)</span>
-                  <Calendar className="w-4 h-4 text-[#FF6B00]" />
-                </div>
-                <div className="text-2xl font-bold text-white">
-                  {formatBRL(metrics.receivedCurrentMonth + metrics.provisionedCurrentMonth)}
-                </div>
-                <div className="mt-2 flex items-center gap-3 text-xs">
-                  <span className="text-emerald-400">Recebido: {formatBRL(metrics.receivedCurrentMonth)}</span>
-                  <span className="text-[#FF6B00]">A receber: {formatBRL(metrics.provisionedCurrentMonth)}</span>
+              {/* Coluna 4: Proventos do Mês + Gaveta deslizante de Próximos Dividendos (A Receber) logo abaixo */}
+              <div className={`flex flex-col ${showUpcomingDividends ? 'sm:col-span-2 lg:col-span-4' : ''}`}>
+                <button
+                  type="button"
+                  onClick={() => setShowUpcomingDividends((prev) => !prev)}
+                  className={`w-full text-left bg-[#161920] rounded-2xl p-5 transition-all cursor-pointer border ${
+                    showUpcomingDividends
+                      ? 'border-[#FF6B00] ring-2 ring-[#FF6B00]/20 rounded-b-none border-b-0'
+                      : 'border-zinc-800/80 hover:border-[#FF6B00]/60'
+                  }`}
+                  title="Clique para ver os próximos dividendos a receber"
+                >
+                  <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
+                    <span>PROVENTOS DO MÊS (DEZ)</span>
+                    <div className="flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-[#FF6B00]" />
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#FF6B00] transition-transform duration-300 ${
+                          showUpcomingDividends ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </div>
+                  <div className="text-2xl font-bold text-white">
+                    {formatBRL(metrics.receivedCurrentMonth + metrics.provisionedCurrentMonth)}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span className="text-emerald-400">Recebido: {formatBRL(metrics.receivedCurrentMonth)}</span>
+                      <span className="text-[#FF6B00]">A receber: {formatBRL(metrics.provisionedCurrentMonth)}</span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#FF6B00] shrink-0">
+                      {showUpcomingDividends ? 'Ocultar' : 'Próximos'}
+                    </span>
+                  </div>
+                </button>
+
+                {/* PAINEL DESLIZANTE DE PRÓXIMOS DIVIDENDOS (A RECEBER) LOGO ABAIXO */}
+                <div
+                  className={`grid transition-all duration-300 ease-out ${
+                    showUpcomingDividends
+                      ? 'grid-rows-[1fr] opacity-100'
+                      : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="bg-[#161920] border border-t-zinc-800 border-[#FF6B00] rounded-b-2xl p-5 sm:p-6 shadow-xl shadow-black/30">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                          <h3 className="text-base font-bold text-white flex items-center gap-2">
+                            <Clock className="w-4 h-4 text-[#FF6B00]" />
+                            Próximos Dividendos (A Receber)
+                          </h3>
+                          <p className="text-xs text-zinc-400">
+                            Toque em &quot;Recebi&quot; quando o pagamento cair na corretora
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={requestPushNotificationPermission}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-xs font-semibold text-[#FF6B00] cursor-pointer"
+                            title="Ativar ou testar notificação de dividendo recebido"
+                          >
+                            <Bell className="w-3.5 h-3.5" />
+                            <span>Avisar quando cair</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowUpcomingDividends(false)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-400 hover:text-white cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            Fechar
+                          </button>
+                        </div>
+                      </div>
+
+                      {(() => {
+                        const upcomingList = dividends
+                          .filter((d) => d.status === 'Provisionado')
+                          .sort((a, b) => a.date.localeCompare(b.date));
+
+                        if (upcomingList.length === 0) {
+                          return (
+                            <div className="text-center py-6 bg-zinc-900/50 border border-zinc-800/80 rounded-xl text-xs text-zinc-400">
+                              Todos os proventos provisionados já foram recebidos!
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                              <thead>
+                                <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
+                                  <th className="py-2.5 px-3">Ativo</th>
+                                  <th className="py-2.5 px-3">Data</th>
+                                  <th className="py-2.5 px-3 text-right">Valor</th>
+                                  <th className="py-2.5 px-3 text-right">Ação</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-800/60 text-sm">
+                                {upcomingList.map((item) => {
+                                  const [yyyy, mm, dd] = item.date.split('-');
+                                  const brDate = dd && mm && yyyy ? `${dd}/${mm}/${yyyy}` : item.date;
+                                  return (
+                                    <tr key={item.id} className="hover:bg-zinc-800/30 transition-colors">
+                                      <td className="py-3 px-3">
+                                        <span className="font-bold text-white">{item.ticker}</span>
+                                        <span className="ml-2 text-[11px] text-zinc-400">{item.category}</span>
+                                      </td>
+                                      <td className="py-3 px-3 text-xs font-mono text-zinc-300">
+                                        {brDate}
+                                      </td>
+                                      <td className="py-3 px-3 text-right font-bold text-[#FF6B00]">
+                                        {formatCurrency(item.amount, item.currency)}
+                                        {item.currency === 'USD' && (
+                                          <span className="block text-[10px] font-normal text-zinc-400">
+                                            ({formatBRL(item.amount * usdRate)})
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="py-3 px-3 text-right">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleDividendStatus(item.id)}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 text-xs font-semibold transition-colors cursor-pointer"
+                                        >
+                                          <CheckCircle2 className="w-3.5 h-3.5" />
+                                          Recebi
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
