@@ -586,6 +586,8 @@ export default function App() {
   });
   const [selectedSimTicker, setSelectedSimTicker] = useState('MXRF11');
   const [selectedAnalysisTicker, setSelectedAnalysisTicker] = useState('BBAS3');
+  const [tickerSearchInput, setTickerSearchInput] = useState('PETR4');
+  const [isFetchingStockTicker, setIsFetchingStockTicker] = useState(false);
   const [customStockData, setCustomStockData] = useState({
     ticker: 'PETR4',
     name: 'Petrobras PN',
@@ -604,6 +606,177 @@ export default function App() {
     summary:
       'Geração de caixa robusta, forte distribuição de proventos e múltiplos descontados em relação à média histórica, sujeita a ciclos de commodities e governança.'
   });
+
+  const STOCK_CATALOG_BR = {
+    PETR4: {
+      name: 'Petrobras PN',
+      price: 38.50,
+      lpa: 5.40,
+      vpa: 31.20,
+      dps12m: 4.10,
+      roe: 24.5,
+      netMargin: 18.2,
+      dy: 10.65,
+      p_l: 7.13,
+      p_vp: 1.23,
+      netDebtEbitda: 1.15,
+      payout: 55.0,
+      summary:
+        'Forte geração de caixa operacional no pré-sal, política de dividendos recorrente e múltiplos historicamente descontados, com sensibilidade ao preço do barril de petróleo e decisões de governança.'
+    },
+    VALE3: {
+      name: 'Vale ON',
+      price: 58.20,
+      lpa: 8.90,
+      vpa: 46.50,
+      dps12m: 4.80,
+      roe: 21.8,
+      netMargin: 22.4,
+      dy: 8.25,
+      p_l: 6.54,
+      p_vp: 1.25,
+      netDebtEbitda: 0.85,
+      payout: 52.0,
+      summary:
+        'Líder global em minério de ferro de alto teor e níquel, com balanço sólido, geração de caixa livre elevada e boa distribuição de proventos, exposta à demanda da siderurgia chinesa.'
+    },
+    BBAS3: {
+      name: 'Banco do Brasil ON',
+      price: 28.45,
+      lpa: 5.85,
+      vpa: 30.90,
+      dps12m: 2.75,
+      roe: 20.6,
+      netMargin: 19.5,
+      dy: 9.67,
+      p_l: 4.86,
+      p_vp: 0.92,
+      netDebtEbitda: 0.0,
+      payout: 45.0,
+      summary:
+        'Rentabilidade elevada (ROE acima de 20%), forte atuação no agronegócio e carteira de crédito diversificada, negociando abaixo do valor patrimonial com pagamentos frequentes via JCP e dividendos.'
+    },
+    ITUB4: {
+      name: 'Itaú Unibanco PN',
+      price: 34.80,
+      lpa: 3.95,
+      vpa: 19.60,
+      dps12m: 1.65,
+      roe: 22.1,
+      netMargin: 24.8,
+      dy: 4.74,
+      p_l: 8.81,
+      p_vp: 1.78,
+      netDebtEbitda: 0.0,
+      payout: 42.0,
+      summary:
+        'Referência em eficiência operacional, qualidade da carteira de crédito e retorno sobre patrimônio consistente acima de 21%, combinando crescimento de lucro e proventos previsíveis.'
+    },
+    WEGE3: {
+      name: 'WEG ON',
+      price: 52.40,
+      lpa: 1.48,
+      vpa: 4.95,
+      dps12m: 0.72,
+      roe: 31.2,
+      netMargin: 17.6,
+      dy: 1.37,
+      p_l: 35.41,
+      p_vp: 10.59,
+      netDebtEbitda: -0.25,
+      payout: 48.0,
+      summary:
+        'Empresa de crescimento global em motores, automação, energia renovável e mobilidade elétrica, com ROIC/ROE de excelência e caixa líquido, porém com múltiplos elevados (P/L e P/VP altos).'
+    },
+    TAEE11: {
+      name: 'Taesa UNT',
+      price: 35.10,
+      lpa: 3.60,
+      vpa: 21.80,
+      dps12m: 3.15,
+      roe: 17.4,
+      netMargin: 42.0,
+      dy: 8.97,
+      p_l: 9.75,
+      p_vp: 1.61,
+      netDebtEbitda: 3.40,
+      payout: 85.0,
+      summary:
+        'Transmissão de energia elétrica com receitas previsíveis corrigidas pela inflação (RAP) e alto payout, exigindo atenção ao nível de endividamento e ao custo da dívida em juros elevados.'
+    }
+  };
+
+  const handleAnalyzeTickerLookup = async (rawTicker) => {
+    const clean = String(rawTicker || '').trim().toUpperCase();
+    if (!clean) return;
+    setIsFetchingStockTicker(true);
+
+    // 1. Check if in user portfolio first
+    const fromPortfolio = assets.find((a) => a.ticker.toUpperCase() === clean);
+    // 2. Check catalog
+    const fromCatalog = STOCK_CATALOG_BR[clean];
+
+    let price = fromCatalog?.price ?? (fromPortfolio ? Number(fromPortfolio.currentPrice) : 32.0);
+    let name = fromCatalog?.name ?? (fromPortfolio ? fromPortfolio.name : `${clean} S.A.`);
+    let lpa = fromCatalog?.lpa ?? Number((price / 8.5).toFixed(2));
+    let vpa = fromCatalog?.vpa ?? Number((price * 0.9).toFixed(2));
+    let dps12m =
+      fromCatalog?.dps12m ??
+      (fromPortfolio && fromPortfolio.lastDiv > 0
+        ? Number((fromPortfolio.lastDiv * 12).toFixed(2))
+        : Number((price * 0.065).toFixed(2)));
+    let roe = fromCatalog?.roe ?? 18.0;
+    let netMargin = fromCatalog?.netMargin ?? 16.5;
+    let debtEbitda = fromCatalog?.netDebtEbitda ?? 1.1;
+    let payout = fromCatalog?.payout ?? 50.0;
+    let summary =
+      fromCatalog?.summary ??
+      `Análise fundamentalista gerada para ${name} (${clean}). Avalie o lucro por ação (LPA), patrimônio por ação (VPA), previsibilidade de dividendos e alavancagem financeira antes de investir.`;
+
+    // 3. Try live quote from brapi.dev for B3 tickers so current price is up-to-date
+    try {
+      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
+      const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(clean)}${tokenParam}`);
+      if (res.ok) {
+        const data = await res.json();
+        const q = data?.results?.[0];
+        if (q && typeof q.regularMarketPrice === 'number' && q.regularMarketPrice > 0) {
+          price = Number(q.regularMarketPrice.toFixed(2));
+          name = q.shortName || q.longName || name;
+          if (!fromCatalog) {
+            lpa = Number((price / 8.5).toFixed(2));
+            vpa = Number((price * 0.9).toFixed(2));
+          }
+        }
+      }
+    } catch {
+      // mantém valores estimados/catálogo
+    }
+
+    const p_l = lpa > 0 ? Number((price / lpa).toFixed(2)) : 0;
+    const p_vp = vpa > 0 ? Number((price / vpa).toFixed(2)) : 0;
+    const dy = price > 0 ? Number(((dps12m / price) * 100).toFixed(2)) : 0;
+
+    setCustomStockData((prev) => ({
+      ...prev,
+      ticker: clean,
+      name,
+      price,
+      lpa,
+      vpa,
+      dps12m,
+      roe,
+      netMargin,
+      dy,
+      p_l,
+      p_vp,
+      netDebtEbitda: debtEbitda,
+      payout,
+      summary
+    }));
+    setSelectedAnalysisTicker('CUSTOM');
+    setIsFetchingStockTicker(false);
+  };
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
   const [yearsSim, setYearsSim] = useState(10);
@@ -3243,23 +3416,31 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="text-xs text-zinc-400">Ativo:</label>
-                      <select
-                        value={selectedAnalysisTicker}
-                        onChange={(e) => setSelectedAnalysisTicker(e.target.value)}
-                        className="bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white font-semibold focus:outline-none focus:border-[#FF6B00]"
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleAnalyzeTickerLookup(tickerSearchInput);
+                      }}
+                      className="flex flex-wrap items-center gap-2 w-full sm:w-auto"
+                    >
+                      <div className="relative flex-1 sm:w-44">
+                        <input
+                          type="text"
+                          value={tickerSearchInput}
+                          onChange={(e) => setTickerSearchInput(e.target.value.toUpperCase())}
+                          placeholder="Ex: PETR4, VALE3, WEGE3"
+                          className="w-full bg-zinc-950 border border-zinc-700 focus:border-[#FF6B00] rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold text-white uppercase focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={isFetchingStockTicker}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs sm:text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        {stockAssets.map((a) => (
-                          <option key={a.id} value={a.ticker}>
-                            {a.ticker} — {a.name}
-                          </option>
-                        ))}
-                        <option value="CUSTOM">
-                          {customStockData.ticker} — Personalizado / Avulso
-                        </option>
-                      </select>
-                    </div>
+                        <Search className="w-4 h-4" />
+                        <span>{isFetchingStockTicker ? 'Buscando...' : 'Analisar Ticker'}</span>
+                      </button>
+                    </form>
                   </div>
 
                   {/* Cards Principais: Cotação Atual, Preço Justo de Graham e Preço Teto de Décio Bazin */}
