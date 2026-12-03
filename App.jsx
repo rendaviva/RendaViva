@@ -23,7 +23,13 @@ import {
   Check,
   Key,
   BarChart3,
-  Activity
+  Activity,
+  Lock,
+  Zap,
+  CheckCircle,
+  Shield,
+  CreditCard,
+  Building
 } from 'lucide-react';
 
 const ASSET_CATEGORIES = [
@@ -82,7 +88,6 @@ const INITIAL_DIVIDENDS = [
   { id: 110, ticker: 'BBAS3', category: 'Ações BR', currency: 'BRL', date: '2026-12-21', amount: 43.20, status: 'Provisionado', type: 'JCP' },
 ];
 
-// Histórico completo de proventos (24 meses: 2025 + Jan-Out 2026; Nov e Dez 2026 são dinâmicos)
 const ALL_HISTORICAL_DIVIDENDS = [
   { month: 'Jan/25', shortLabel: 'Jan/25', recebido: 74.20, provisionado: 0 },
   { month: 'Fev/25', shortLabel: 'Fev/25', recebido: 81.50, provisionado: 0 },
@@ -123,7 +128,7 @@ const INITIAL_BENCHMARKS = [
   { id: 'btc', name: 'BTC', label: 'Bitcoin', changePct: 1.92 },
 ];
 
-function RendaVivaLogo() {
+function RendaVivaLogo({ isPro }) {
   return (
     <div className="flex items-center gap-3">
       <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF6B00] to-[#FF944D] p-[1px] shadow-lg shadow-[#FF6B00]/20 shrink-0">
@@ -141,8 +146,12 @@ function RendaVivaLogo() {
           <span className="text-xl font-bold tracking-tight text-white">
             Renda<span className="text-[#FF6B00]">Viva</span>
           </span>
-          <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30">
-            Pro
+          <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border transition-all duration-300 ${
+            isPro 
+              ? 'bg-[#FF6B00] text-white border-transparent shadow shadow-[#FF6B00]/20' 
+              : 'bg-[#FF6B00]/15 text-[#FF6B00] border-[#FF6B00]/30'
+          }`}>
+            {isPro ? 'Pro Active' : 'Free'}
           </span>
         </div>
         <p className="text-xs text-zinc-400">Seu patrimônio gerando renda</p>
@@ -390,11 +399,48 @@ function PatrimonyEvolutionChart({ history, formatBRL }) {
   );
 }
 
+// COMPONENTE DE BLOQUEIO DO PLANO PAGO (PAYWALL)
+function PaywallOverlay({ onUnlock, price = 'R$ 19,90' }) {
+  return (
+    <div className="absolute inset-0 bg-[#0F1115]/85 backdrop-blur-md rounded-2xl flex flex-col items-center justify-center text-center px-6 py-8 z-10">
+      <div className="w-12 h-12 rounded-full bg-[#FF6B00]/10 flex items-center justify-center mb-3.5 border border-[#FF6B00]/30 animate-pulse">
+        <Lock className="w-5 h-5 text-[#FF6B00]"/>
+      </div>
+      <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#FF6B00] px-2 py-0.5 bg-[#FF6B00]/10 rounded border border-[#FF6B00]/20 mb-2">
+        Aba Exclusiva Pro
+      </span>
+      <h3 className="text-lg font-bold text-white mb-1.5">Desbloqueie o RendaViva Pro</h3>
+      <p className="text-xs text-zinc-300 max-w-sm leading-relaxed mb-4">
+        Acesse o detalhamento histórico completo, relatórios automatizados, imposto de renda simplificado, atualização inteligente de cotações e mais.
+      </p>
+      
+      <button
+        onClick={onUnlock}
+        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white shadow-lg shadow-[#FF6B00]/30 transition-all cursor-pointer transform hover:scale-105"
+      >
+        <Zap className="w-4 h-4 fill-current"/>
+        Assinar Pro por {price}/mês
+      </button>
+      <p className="text-[10px] text-zinc-500 mt-2">Cancele quando quiser • Ativação imediata</p>
+    </div>
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
   const [overviewChartMode, setOverviewChartMode] = useState('dividends'); // 'dividends' | 'patrimony'
   const [dividendsRange, setDividendsRange] = useState('12m'); // '6m' | '12m' | 'all'
   const [patrimonyRange, setPatrimonyRange] = useState('12m'); // '6m' | '12m' | 'all'
+  
+  // ESTADO DO PLANO DO USUÁRIO (FREE vs PRO)
+  const [isPro, setIsPro] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_is_pro');
+    return saved === 'true';
+  });
+
+  // MODAL DE OFERTA DE ASSINATURA
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [billingPeriod, setBillingPeriod] = useState('monthly'); // 'monthly' | 'yearly'
 
   const [usdRate, setUsdRate] = useState(() => {
     const saved = localStorage.getItem('rendaviva_usd');
@@ -473,6 +519,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('rendaviva_benchmarks', JSON.stringify(benchmarks));
   }, [benchmarks]);
+  
+  useEffect(() => {
+    localStorage.setItem('rendaviva_is_pro', String(isPro));
+  }, [isPro]);
 
   const handleCategoryChangeInModal = (cat) => {
     const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit'].includes(cat);
@@ -961,10 +1011,28 @@ export default function App() {
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-[#0F1115]/95 backdrop-blur-md border-b border-zinc-800/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <RendaVivaLogo />
+          <RendaVivaLogo isPro={isPro} />
 
-          {/* Ações Rápidas: Cotações B3, Backup & Câmbio */}
+          {/* Ações Rápidas: Cotações B3, Backup, Câmbio & Botão Pro */}
           <div className="flex items-center gap-2 flex-wrap">
+            {!isPro ? (
+              <button
+                onClick={() => setShowPlanModal(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 text-white font-extrabold text-xs shadow-lg shadow-[#FF6B00]/15 hover:brightness-110 transition-all cursor-pointer transform hover:scale-[1.02]"
+              >
+                <Zap className="w-3.5 h-3.5 fill-current" />
+                Seja Pro
+              </button>
+            ) : (
+              <button
+                onClick={() => setShowPlanModal(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/80 text-emerald-400 border border-zinc-700/80 font-semibold text-xs transition-all cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                Pro Ativo
+              </button>
+            )}
+
             <button
               onClick={syncB3Quotes}
               disabled={isSyncingQuotes}
@@ -1029,9 +1097,9 @@ export default function App() {
               { id: 'overview', label: 'Visão Geral', icon: PieChart },
               { id: 'portfolio', label: 'Carteira', icon: Wallet },
               { id: 'dividends', label: 'Proventos', icon: Calendar },
-              { id: 'patrimony', label: 'Patrimônio', icon: BarChart3 },
+              { id: 'patrimony', label: 'Patrimônio', icon: BarChart3, badge: !isPro && 'Pro' },
               { id: 'simulator', label: 'Simulador', icon: Calculator },
-              { id: 'irpf', label: 'Imposto de Renda', icon: FileText }
+              { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' }
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -1039,7 +1107,7 @@ export default function App() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer relative ${
                     active
                       ? 'bg-[#FF6B00] text-white shadow-md shadow-[#FF6B00]/20'
                       : 'text-zinc-400 hover:text-white hover:bg-zinc-800/60'
@@ -1047,6 +1115,11 @@ export default function App() {
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   {tab.label}
+                  {tab.badge && (
+                    <span className="ml-1 text-[9px] bg-gradient-to-r from-amber-500 to-[#FF6B00] text-white font-extrabold px-1.5 py-0.2 rounded-full border border-[#0F1115]">
+                      {tab.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1098,7 +1171,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 relative overflow-hidden">
                 <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
                   <span>YIELD ON COST (YoC)</span>
                   <Sparkles className="w-4 h-4 text-[#FF6B00]" />
@@ -1186,7 +1259,13 @@ export default function App() {
 
             {/* 3º BLOCO: GRÁFICO PRINCIPAL (PROVENTOS / PATRIMÔNIO COM 6M, 12M, TUDO) + ALOCAÇÃO */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between">
+              <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
+                
+                {/* BLOQUEIO DE TELA SE O MODO FOR PATRIMÔNIO E NÃO FOR PRO */}
+                {!isPro && overviewChartMode === 'patrimony' && (
+                  <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                   <div>
                     <h2 className="text-base font-semibold text-white">
@@ -1218,13 +1297,19 @@ export default function App() {
                       </button>
                       <button
                         onClick={() => setOverviewChartMode('patrimony')}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer relative ${
                           overviewChartMode === 'patrimony'
                             ? 'bg-[#FF6B00] text-white'
                             : 'text-zinc-400 hover:text-white'
                         }`}
                       >
                         Patrimônio
+                        {!isPro && (
+                          <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                          </span>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -1250,7 +1335,7 @@ export default function App() {
                         const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
                         return (
                           <div key={item.month} className="flex-1 flex flex-col items-center group relative">
-                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-11 bg-zinc-900 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
+                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-11 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
                               <span className="text-zinc-400 mr-1">{item.month}:</span>
                               <strong className="text-white">{formatBRL(total)}</strong>
                             </div>
@@ -1371,11 +1456,18 @@ export default function App() {
                   Exportar CSV
                 </button>
                 <button
-                  onClick={() => setShowAddAssetModal(true)}
+                  onClick={() => {
+                    if (!isPro && assets.length >= 6) {
+                      setShowPlanModal(true);
+                      return;
+                    }
+                    setShowAddAssetModal(true);
+                  }}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-semibold text-white shadow-lg shadow-[#FF6B00]/20 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   Novo Ativo
+                  {!isPro && <span className="text-[9px] bg-black/30 font-bold px-1.5 py-0.5 rounded-md">Limite 6</span>}
                 </button>
               </div>
             </div>
@@ -1483,7 +1575,6 @@ export default function App() {
         {/* TAB 3: PROVENTOS & AGENDA (COM SELETOR 6M / 12M / TUDO) */}
         {activeTab === 'dividends' && (
           <div className="space-y-6">
-            {/* Gráfico de Proventos por Período */}
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
@@ -1502,7 +1593,7 @@ export default function App() {
                   const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
                   return (
                     <div key={item.month} className="flex-1 flex flex-col items-center group relative">
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-10 bg-zinc-900 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
+                      <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-10 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
                         <span className="text-zinc-400 mr-1">{item.month}:</span>
                         <strong className="text-white">{formatBRL(total)}</strong>
                       </div>
@@ -1587,9 +1678,11 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 4: EVOLUÇÃO DO PATRIMÔNIO (COM SELETOR 6M / 12M / TUDO) */}
+        {/* TAB 4: EVOLUÇÃO DO PATRIMÔNIO (COM PAYWALL PRO) */}
         {activeTab === 'patrimony' && (
-          <div className="space-y-6">
+          <div className="space-y-6 relative min-h-[500px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
                 <span className="text-xs text-zinc-400 block mb-1">TOTAL INVESTIDO (CUSTO)</span>
@@ -1698,7 +1791,7 @@ export default function App() {
                   type="number"
                   value={monthlyContribution}
                   onChange={(e) => setMonthlyContribution(Math.max(0, Number(e.target.value)))}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                 />
               </div>
 
@@ -1794,9 +1887,11 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 6: IMPOSTO DE RENDA (IRPF) */}
+        {/* TAB 6: IMPOSTO DE RENDA (IRPF - COM PAYWALL PRO) */}
         {activeTab === 'irpf' && (
-          <div className="space-y-6">
+          <div className="space-y-6 relative min-h-[500px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
                 <span className="text-xs text-zinc-400 block mb-1">RENDIMENTOS ISENTOS (DIVIDENDOS / FIIs / LCI-LCA)</span>
@@ -1856,7 +1951,7 @@ export default function App() {
                             {formatCurrency(costTotal, asset.currency)}
                           </td>
                           <td className="py-3.5 px-4">
-                            <div className="flex items-center justify-between gap-2 bg-zinc-900/80 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-300">
+                            <div className="flex items-center justify-between gap-2 bg-[#0F1115] border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-300">
                               <span className="line-clamp-2">{descText}</span>
                               <button
                                 onClick={() => copyIRText(asset.id, descText)}
@@ -1896,6 +1991,180 @@ export default function App() {
         </div>
       </footer>
 
+      {/* MODAL PRINCIPAL DE ASSINATURA DO PLANO PRO */}
+      {showPlanModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800/90 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl relative max-h-[92vh] overflow-y-auto">
+            <div className="relative bg-gradient-to-r from-[#FF6B00] to-amber-500 px-6 py-7 text-center text-white">
+              <button 
+                onClick={() => setShowPlanModal(false)} 
+                className="absolute top-4 right-4 text-white/80 hover:text-white cursor-pointer"
+              >
+                <X className="w-6 h-6" />
+              </button>
+              <Zap className="w-11 h-11 text-white fill-current mx-auto mb-2.5" />
+              <h2 className="text-2xl font-extrabold tracking-tight font-sans">Liberar Acesso RendaViva Pro</h2>
+              <p className="text-xs text-white/90 mt-1.5 max-w-sm mx-auto leading-relaxed">
+                {isPro 
+                  ? 'Você já é assinante e conta com todos os recursos desbloqueados!' 
+                  : 'Sua jornada inteligente como investidor começa aqui com o plano completo.'}
+              </p>
+            </div>
+
+            <div className="p-6 space-y-5 bg-[#161920]">
+              {!isPro && (
+                <div className="flex justify-center">
+                  <div className="bg-[#0F1115] p-1 rounded-xl border border-zinc-800 inline-flex items-center">
+                    <button
+                      onClick={() => setBillingPeriod('monthly')}
+                      className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        billingPeriod === 'monthly'
+                          ? 'bg-[#161920] text-white shadow-sm'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      Mensal
+                    </button>
+                    <button
+                      onClick={() => setBillingPeriod('yearly')}
+                      className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        billingPeriod === 'yearly'
+                          ? 'bg-[#FF6B00] text-white shadow-sm'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      Anual 
+                      <span className="text-[9px] bg-black/30 text-white font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider">
+                        -37%
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Recursos Inclusos</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="flex items-start gap-2.5 text-zinc-300">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Ativos Ilimitados</strong>
+                      <span className="text-zinc-400">Cadastre quantos ativos quiser na sua carteira.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Atualização Inteligente</strong>
+                      <span className="text-zinc-400">Cotações da B3 e ativos globais sempre atualizadas.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Visão de Patrimônio</strong>
+                      <span className="text-zinc-400">Monitore sua curva histórica de capital vs. valor de mercado.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Apoio Declaratório (IR)</strong>
+                      <span className="text-zinc-400">Textos prontos com discriminação para Bens e Direitos.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Bola de Neve Completa</strong>
+                      <span className="text-zinc-400">Simule o efeito com reinvestimento de proventos até 25 anos.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Histórico Completo</strong>
+                      <span className="text-zinc-400">Filtre seus proventos e patrimônio em qualquer período.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-zinc-800 flex flex-col items-center gap-3">
+                {!isPro ? (
+                  <>
+                    <div className="text-center">
+                      <div className="text-3xl font-extrabold text-white">
+                        {billingPeriod === 'monthly' ? 'R$ 19,90' : 'R$ 149,90'}
+                        <span className="text-xs text-zinc-400 font-normal"> / {billingPeriod === 'monthly' ? 'mês' : 'ano'}</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-1">
+                        {billingPeriod === 'yearly' ? 'Equivale a apenas R$ 12,49 por mês' : 'Cobrado mensalmente no cartão ou Pix'}
+                      </p>
+                    </div>
+
+                    <div className="w-full flex flex-col gap-2">
+                      <button
+                        onClick={() => {
+                          setIsPro(true);
+                          setShowPlanModal(false);
+                          setSyncMessage('Assinatura ativada com sucesso! Bem-vindo ao RendaViva Pro!');
+                          setTimeout(() => setSyncMessage(''), 6000);
+                        }}
+                        className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:brightness-110 font-bold text-sm text-white shadow-xl shadow-[#FF6B00]/25 transition-all cursor-pointer"
+                      >
+                        <CreditCard className="w-4 h-4" />
+                        Ativar Plano Pro (Demonstração)
+                      </button>
+
+                      <button
+                        onClick={() => setShowPlanModal(false)}
+                        className="text-xs text-zinc-500 hover:text-zinc-400 underline py-1 cursor-pointer"
+                      >
+                        Permanecer na Versão Gratuita
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="w-full space-y-3 text-center">
+                    <div className="inline-flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-full text-xs font-extrabold">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Assinatura Pro Active
+                    </div>
+                    
+                    <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
+                      Sua conta possui acesso irrestrito. Para simular e testar a experiência do usuário sem o plano pago, você pode revogar o Pro no botão abaixo.
+                    </p>
+
+                    <button
+                      onClick={() => {
+                        setIsPro(false);
+                        setShowPlanModal(false);
+                        setSyncMessage('Modo gratuito ativado para simulação.');
+                        setTimeout(() => setSyncMessage(''), 4000);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-semibold text-rose-400 cursor-pointer"
+                    >
+                      Revogar Pro (Voltar para o Grátis)
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-4 text-[10px] text-zinc-500">
+                  <span className="flex items-center gap-1">
+                    <Shield className="w-3.5 h-3.5" /> Compra segura
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <Building className="w-3.5 h-3.5" /> Faturamento oficial
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: TOKEN BRAPI */}
       {showTokenModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1913,7 +2182,7 @@ export default function App() {
               placeholder="Cole seu token Brapi aqui..."
               value={brapiToken}
               onChange={(e) => setBrapiToken(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
             />
             <div className="flex justify-end gap-2">
               <button
@@ -1945,7 +2214,7 @@ export default function App() {
                   <select
                     value={newAsset.category}
                     onChange={(e) => handleCategoryChangeInModal(e.target.value)}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   >
                     {ASSET_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -1961,7 +2230,7 @@ export default function App() {
                     placeholder={isFixedSelectedInModal ? 'Ex: CDB INTER' : 'Ex: XPML11 / AAPL / BTC'}
                     value={newAsset.ticker}
                     onChange={(e) => setNewAsset({ ...newAsset, ticker: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
               </div>
@@ -1973,7 +2242,7 @@ export default function App() {
                     placeholder={isFixedSelectedInModal ? 'Ex: CDB 115% CDI' : 'Ex: XP Malls / Apple'}
                     value={newAsset.name}
                     onChange={(e) => setNewAsset({ ...newAsset, name: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
                 <div>
@@ -1981,7 +2250,7 @@ export default function App() {
                   <select
                     value={newAsset.currency}
                     onChange={(e) => setNewAsset({ ...newAsset, currency: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   >
                     <option value="BRL">Real (BRL)</option>
                     <option value="USD">Dólar (USD)</option>
@@ -2000,7 +2269,7 @@ export default function App() {
                     step="any"
                     value={newAsset.qty}
                     onChange={(e) => setNewAsset({ ...newAsset, qty: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
                 <div>
@@ -2013,7 +2282,7 @@ export default function App() {
                     step="any"
                     value={newAsset.avgPrice}
                     onChange={(e) => setNewAsset({ ...newAsset, avgPrice: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
                 <div>
@@ -2025,7 +2294,7 @@ export default function App() {
                     step="any"
                     value={newAsset.currentPrice}
                     onChange={(e) => setNewAsset({ ...newAsset, currentPrice: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
               </div>
@@ -2041,7 +2310,7 @@ export default function App() {
                     placeholder="0.00"
                     value={newAsset.lastDiv}
                     onChange={(e) => setNewAsset({ ...newAsset, lastDiv: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
                 <div>
@@ -2052,7 +2321,7 @@ export default function App() {
                     placeholder="0.00"
                     value={newAsset.dailyChangePct}
                     onChange={(e) => setNewAsset({ ...newAsset, dailyChangePct: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
                 <div>
@@ -2063,7 +2332,7 @@ export default function App() {
                     max="31"
                     value={newAsset.payDay}
                     onChange={(e) => setNewAsset({ ...newAsset, payDay: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
               </div>
@@ -2116,7 +2385,7 @@ export default function App() {
                   placeholder="Ex: 10"
                   value={aporteQty}
                   onChange={(e) => setAporteQty(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                 />
               </div>
               <div>
@@ -2131,7 +2400,7 @@ export default function App() {
                   step="any"
                   value={aportePrice}
                   onChange={(e) => setAportePrice(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                 />
               </div>
 
