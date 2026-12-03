@@ -483,7 +483,8 @@ export default function App() {
   });
   const [ibovPoints, setIbovPoints] = useState(() => {
     const saved = localStorage.getItem('rendaviva_ibov_pts');
-    return saved ? parseFloat(saved) : 128450;
+    const parsed = saved ? parseFloat(saved) : NaN;
+    return !isNaN(parsed) && parsed !== 128450 ? parsed : 172000;
   });
   const [ibovChangePct, setIbovChangePct] = useState(() => {
     const saved = localStorage.getItem('rendaviva_ibov_pct');
@@ -609,7 +610,34 @@ export default function App() {
         }
       }
     } catch {
-      // mantém valor salvo se indisponível
+      // fallback abaixo
+    }
+
+    if (!ibovOk) {
+      try {
+        const yahooUrl = encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?interval=1d&range=2d');
+        const proxyRes = await fetch(`https://api.allorigins.win/get?url=${yahooUrl}`);
+        if (proxyRes.ok) {
+          const wrapper = await proxyRes.json();
+          const parsed = JSON.parse(wrapper.contents);
+          const meta = parsed?.chart?.result?.[0]?.meta;
+          const price = meta?.regularMarketPrice;
+          const prevClose = meta?.chartPreviousClose || meta?.previousClose;
+          if (typeof price === 'number' && price > 0) {
+            setIbovPoints(Math.round(price));
+            ibovOk = true;
+            if (typeof prevClose === 'number' && prevClose > 0) {
+              const pct = Number((((price - prevClose) / prevClose) * 100).toFixed(2));
+              setIbovChangePct(pct);
+              setBenchmarks((prev) =>
+                prev.map((b) => (b.id === 'ibov' ? { ...b, changePct: pct } : b))
+              );
+            }
+          }
+        }
+      } catch {
+        // mantém valor atual se indisponível
+      }
     }
 
     if (!silent && (usdOk || ibovOk)) {
@@ -687,38 +715,7 @@ export default function App() {
         }
       }
 
-      try {
-        const usdRes = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL');
-        if (usdRes.ok) {
-          const usdData = await usdRes.json();
-          const bid = parseFloat(usdData?.USDBRL?.bid);
-          const pct = parseFloat(usdData?.USDBRL?.pctChange);
-          if (!isNaN(bid) && bid > 0) setUsdRate(Number(bid.toFixed(2)));
-          if (!isNaN(pct)) setUsdChangePct(Number(pct.toFixed(2)));
-        }
-      } catch {
-        // mantém valor atual se indisponível
-      }
-
-      try {
-        const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP${tokenParam}`);
-        if (ibovRes.ok) {
-          const ibovData = await ibovRes.json();
-          const q = ibovData?.results?.[0];
-          if (q && typeof q.regularMarketPrice === 'number') {
-            setIbovPoints(Math.round(q.regularMarketPrice));
-          }
-          if (q && typeof q.regularMarketChangePercent === 'number') {
-            const pct = Number(q.regularMarketChangePercent.toFixed(2));
-            setIbovChangePct(pct);
-            setBenchmarks((prev) =>
-              prev.map((b) => (b.id === 'ibov' ? { ...b, changePct: pct } : b))
-            );
-          }
-        }
-      } catch {
-        // mantém valor atual se indisponível
-      }
+      await fetchMarketHeaderIndicators(true);
 
       try {
         const btcRes = await fetch('https://economia.awesomeapi.com.br/json/last/BTC-USD');
