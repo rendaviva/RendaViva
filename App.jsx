@@ -1293,37 +1293,33 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [dividendToast]);
 
-  // Verifica automaticamente se algum dividendo provisionado venceu hoje (ou antes) e notifica
+  // Dispara a notificação automaticamente no dia do pagamento (d.date === todayStr), sem precisar clicar
   useEffect(() => {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const dueDivs = dividends.filter(
-      (d) => d.status === 'Provisionado' && d.date <= todayStr && !notifiedDividendIds.includes(d.id)
-    );
-    if (dueDivs.length > 0) {
-      const dueIds = dueDivs.map((d) => d.id);
-      setNotifiedDividendIds((prev) => [...prev, ...dueIds]);
-      setDividends((prev) =>
-        prev.map((d) => (dueIds.includes(d.id) ? { ...d, status: 'Recebido' } : d))
+    const checkPaydayNotifications = () => {
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const payDayDivs = dividends.filter(
+        (d) => d.date === todayStr && !notifiedDividendIds.includes(d.id)
       );
-      triggerDividendCelebration(dueDivs[0]);
-    }
+      if (payDayDivs.length > 0) {
+        const payDayIds = payDayDivs.map((d) => d.id);
+        setNotifiedDividendIds((prev) => [...prev, ...payDayIds]);
+        triggerDividendCelebration(payDayDivs[0]);
+      }
+    };
+
+    checkPaydayNotifications();
+    const timer = setInterval(checkPaydayNotifications, 30000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dividends]);
+  }, [dividends, notifiedDividendIds]);
 
   const toggleDividendStatus = (id) => {
-    const target = dividends.find((d) => d.id === id);
-    const willBecomeReceived = target && target.status !== 'Recebido';
-
     setDividends((prev) =>
       prev.map((d) =>
         d.id === id ? { ...d, status: d.status === 'Recebido' ? 'Provisionado' : 'Recebido' } : d
       )
     );
-
-    if (willBecomeReceived && target) {
-      setNotifiedDividendIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
-      triggerDividendCelebration(target);
-    }
   };
 
   const requestPushNotificationPermission = async () => {
