@@ -710,10 +710,9 @@ export default function App() {
     const clean = String(rawTicker || '').trim().toUpperCase();
     if (!clean) return;
     setIsFetchingStockTicker(true);
+    setSyncMessage('');
 
-    // 1. Check if in user portfolio first
     const fromPortfolio = assets.find((a) => a.ticker.toUpperCase() === clean);
-    // 2. Check catalog
     const fromCatalog = STOCK_CATALOG_BR[clean];
 
     let price = fromCatalog?.price ?? (fromPortfolio ? Number(fromPortfolio.currentPrice) : 32.0);
@@ -731,26 +730,135 @@ export default function App() {
     let payout = fromCatalog?.payout ?? 50.0;
     let summary =
       fromCatalog?.summary ??
-      `Análise fundamentalista gerada para ${name} (${clean}). Avalie o lucro por ação (LPA), patrimônio por ação (VPA), previsibilidade de dividendos e alavancagem financeira antes de investir.`;
+      `Análise fundamentalista gerada para ${name} (${clean}). Avalie o lucro por ação (LPA), patrimônio líquido (VPA), previsibilidade de dividendos e alavancagem financeira antes de investir.`;
 
-    // 3. Try live quote from brapi.dev for B3 tickers so current price is up-to-date
+    let liveFundamentalsFetched = false;
+
+    // 1. Consulta brapi.dev com módulos fundamentalistas
     try {
-      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
-      const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(clean)}${tokenParam}`);
+      const tokenQuery = brapiToken.trim() ? `&token=${encodeURIComponent(brapiToken.trim())}` : '';
+      const res = await fetch(
+        `https://brapi.dev/api/quote/${encodeURIComponent(clean)}?fundamental=true&modules=summaryProfile,financialData,defaultKeyStatistics${tokenQuery}`
+      );
       if (res.ok) {
         const data = await res.json();
         const q = data?.results?.[0];
-        if (q && typeof q.regularMarketPrice === 'number' && q.regularMarketPrice > 0) {
-          price = Number(q.regularMarketPrice.toFixed(2));
-          name = q.shortName || q.longName || name;
-          if (!fromCatalog) {
-            lpa = Number((price / 8.5).toFixed(2));
-            vpa = Number((price * 0.9).toFixed(2));
+        if (q) {
+          if (typeof q.regularMarketPrice === 'number' && q.regularMarketPrice > 0) {
+            price = Number(q.regularMarketPrice.toFixed(2));
+          }
+          name = q.longName || q.shortName || name;
+
+          const fData = q.financialData || {};
+          const kStats = q.defaultKeyStatistics || {};
+          const sProf = q.summaryProfile || {};
+
+          const apiLpa =
+            typeof kStats.trailingEps === 'number' && kStats.trailingEps !== 0
+              ? kStats.trailingEps
+              : typeof q.earningsPerShare === 'number' && q.earningsPerShare !== 0
+              ? q.earningsPerShare
+              : null;
+
+          const apiVpa =
+            typeof kStats.bookValue === 'number' && kStats.bookValue !== 0
+              ? kStats.bookValue
+              : typeof q.bookValue === 'number' && q.bookValue !== 0
+              ? q.bookValue
+              : null;
+
+          const apiRoe =
+            typeof fData.returnOnEquity === 'number'
+              ? Number((fData.returnOnEquity * 100).toFixed(1))
+              : null;
+
+          const apiMargin =
+            typeof fData.profitMargins === 'number'
+              ? Number((fData.profitMargins * 100).toFixed(1))
+              : null;
+
+          const apiDebtToEq =
+            typeof fData.debtToEquity === 'number'
+              ? Number((fData.debtToEquity / 100).toFixed(2))
+              : null;
+
+          const apiPayout =
+            typeof kStats.payoutRatio === 'number'
+              ? Number((kStats.payoutRatio * 100).toFixed(0))
+              : null;
+
+          if (apiLpa !== null || apiVpa !== null || apiRoe !== null || apiMargin !== null) {
+            liveFundamentalsFetched = true;
+          }
+          if (apiLpa !== null) lpa = Number(apiLpa.toFixed(2));
+          if (apiVpa !== null) vpa = Number(apiVpa.toFixed(2));
+          if (apiRoe !== null) roe = apiRoe;
+          if (apiMargin !== null) netMargin = apiMargin;
+          if (apiDebtToEq !== null) debtEbitda = apiDebtToEq;
+          if (apiPayout !== null) payout = apiPayout;
+
+          if (typeof sProf.longBusinessSummary === 'string' && sProf.longBusinessSummary.trim().length > 20) {
+            summary = sProf.longBusinessSummary.trim();
           }
         }
       }
     } catch {
-      // mantém valores estimados/catálogo
+      // tenta fallback abaixo
+    }
+
+    // 2. Fallback via Yahoo Finance quoteSummary se fundamentos não vieram da Brapi
+    if (!liveFundamentalsFetched) {
+      try {
+        const sym = clean.includes('.') ? clean : `${clean}.SA`;
+        const yUrl = encodeURIComponent(
+          `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=defaultKeyStatistics,financialData,summaryDetail,assetProfile&_=${Date.now()}`
+        );
+        const proxyRes = await fetch(`https://api.allorigins.win/get?url=${yUrl}`);
+        if (proxyRes.ok) {
+          const wrapper = await proxyRes.json();
+          const parsed = JSON.parse(wrapper.contents);
+          const result = parsed?.quoteSummary?.result?.[0];
+          const ks = result?.defaultKeyStatistics || {};
+          const fd = result?.financialData || {};
+          const sd = result?.summaryDetail || {};
+          const ap = result?.assetProfile || {};
+
+          const yPrice = fd?.currentPrice?.raw ?? sd?.regularMarketPrice?.raw;
+          if (typeof yPrice === 'number' && yPrice > 0) {
+            price = Number(yPrice.toFixed(2));
+          }
+          if (typeof ks?.trailingEps?.raw === 'number' && ks.trailingEps.raw !== 0) {
+            lpa = Number(ks.trailingEps.raw.toFixed(2));
+            liveFundamentalsFetched = true;
+          }
+          if (typeof ks?.bookValue?.raw === 'number' && ks.bookValue.raw !== 0) {
+            vpa = Number(ks.bookValue.raw.toFixed(2));
+            liveFundamentalsFetched = true;
+          }
+          if (typeof fd?.returnOnEquity?.raw === 'number') {
+            roe = Number((fd.returnOnEquity.raw * 100).toFixed(1));
+            liveFundamentalsFetched = true;
+          }
+          if (typeof fd?.profitMargins?.raw === 'number') {
+            netMargin = Number((fd.profitMargins.raw * 100).toFixed(1));
+            liveFundamentalsFetched = true;
+          }
+          if (typeof fd?.debtToEquity?.raw === 'number') {
+            debtEbitda = Number((fd.debtToEquity.raw / 100).toFixed(2));
+          }
+          if (typeof sd?.dividendRate?.raw === 'number' && sd.dividendRate.raw > 0) {
+            dps12m = Number(sd.dividendRate.raw.toFixed(2));
+          }
+          if (typeof sd?.payoutRatio?.raw === 'number') {
+            payout = Number((sd.payoutRatio.raw * 100).toFixed(0));
+          }
+          if (typeof ap?.longBusinessSummary === 'string' && ap.longBusinessSummary.trim().length > 20) {
+            summary = ap.longBusinessSummary.trim();
+          }
+        }
+      } catch {
+        // mantém base atual se indisponível
+      }
     }
 
     const p_l = lpa > 0 ? Number((price / lpa).toFixed(2)) : 0;
@@ -776,6 +884,12 @@ export default function App() {
     }));
     setSelectedAnalysisTicker('CUSTOM');
     setIsFetchingStockTicker(false);
+    setSyncMessage(
+      liveFundamentalsFetched
+        ? `Fundamentos de ${clean} atualizados automaticamente via API!`
+        : `Dados de ${clean} carregados. Você também pode ajustar qualquer indicador manualmente abaixo.`
+    );
+    setTimeout(() => setSyncMessage(''), 4000);
   };
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
@@ -3473,7 +3587,7 @@ export default function App() {
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs sm:text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <Search className="w-4 h-4" />
-                        <span>{isFetchingStockTicker ? 'Buscando...' : 'Analisar Ticker'}</span>
+                        <span>{isFetchingStockTicker ? 'Atualizando...' : 'Atualizar & Analisar'}</span>
                       </button>
                     </form>
                   </div>
