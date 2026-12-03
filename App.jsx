@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   TrendingUp,
+  TrendingDown,
   Wallet,
   Calendar,
   PieChart,
@@ -21,7 +22,9 @@ import {
   Target,
   Copy,
   Check,
-  Key
+  Key,
+  BarChart3,
+  Activity
 } from 'lucide-react';
 
 const ASSET_CATEGORIES = [
@@ -54,17 +57,17 @@ const CATEGORY_COLORS = {
 };
 
 const INITIAL_ASSETS = [
-  { id: 1, ticker: 'MXRF11', name: 'Maxi Renda FII', category: 'FIIs', currency: 'BRL', qty: 320, avgPrice: 9.85, currentPrice: 10.12, lastDiv: 0.10, payDay: 14 },
-  { id: 2, ticker: 'HGLG11', name: 'CSHG Logística FII', category: 'FIIs', currency: 'BRL', qty: 25, avgPrice: 158.40, currentPrice: 162.90, lastDiv: 1.10, payDay: 14 },
-  { id: 3, ticker: 'BBAS3', name: 'Banco do Brasil ON', category: 'Ações BR', currency: 'BRL', qty: 180, avgPrice: 25.10, currentPrice: 28.45, lastDiv: 0.24, payDay: 21 },
-  { id: 4, ticker: 'AAPL', name: 'Apple Inc.', category: 'Stocks', currency: 'USD', qty: 10, avgPrice: 185.00, currentPrice: 228.50, lastDiv: 0.25, payDay: 15 },
-  { id: 5, ticker: 'O', name: 'Realty Income Corp', category: 'REITs', currency: 'USD', qty: 22, avgPrice: 54.20, currentPrice: 58.10, lastDiv: 0.263, payDay: 15 },
-  { id: 6, ticker: 'SCHD', name: 'Schwab US Dividend Equity', category: 'ETF Exterior', currency: 'USD', qty: 18, avgPrice: 76.50, currentPrice: 83.40, lastDiv: 0.25, payDay: 25 },
-  { id: 7, ticker: 'BTC', name: 'Bitcoin', category: 'Cripto', currency: 'USD', qty: 0.04, avgPrice: 62000.00, currentPrice: 94500.00, lastDiv: 0, payDay: 1 },
-  { id: 8, ticker: 'TESOURO SELIC', name: 'Tesouro Selic 2029', category: 'Tesouro Direto', currency: 'BRL', qty: 1, avgPrice: 5000.00, currentPrice: 5420.00, lastDiv: 45.00, payDay: 1 },
-  { id: 9, ticker: 'CDB 110% CDI', name: 'CDB Liquidez Diária', category: 'CDB', currency: 'BRL', qty: 1, avgPrice: 3000.00, currentPrice: 3210.00, lastDiv: 28.50, payDay: 1 },
-  { id: 10, ticker: 'LCA BANCO', name: 'LCA Isenta IR 94% CDI', category: 'LCI / LCA', currency: 'BRL', qty: 1, avgPrice: 4000.00, currentPrice: 4280.00, lastDiv: 34.00, payDay: 1 },
-  { id: 11, ticker: 'TIME DEPOSIT', name: 'Time Deposit USD 5.1% a.a.', category: 'Time Deposit', currency: 'USD', qty: 1, avgPrice: 1000.00, currentPrice: 1042.00, lastDiv: 4.25, payDay: 1 },
+  { id: 1, ticker: 'MXRF11', name: 'Maxi Renda FII', category: 'FIIs', currency: 'BRL', qty: 320, avgPrice: 9.85, currentPrice: 10.12, dailyChangePct: 0.42, lastDiv: 0.10, payDay: 14 },
+  { id: 2, ticker: 'HGLG11', name: 'CSHG Logística FII', category: 'FIIs', currency: 'BRL', qty: 25, avgPrice: 158.40, currentPrice: 162.90, dailyChangePct: 0.68, lastDiv: 1.10, payDay: 14 },
+  { id: 3, ticker: 'BBAS3', name: 'Banco do Brasil ON', category: 'Ações BR', currency: 'BRL', qty: 180, avgPrice: 25.10, currentPrice: 28.45, dailyChangePct: 1.15, lastDiv: 0.24, payDay: 21 },
+  { id: 4, ticker: 'AAPL', name: 'Apple Inc.', category: 'Stocks', currency: 'USD', qty: 10, avgPrice: 185.00, currentPrice: 228.50, dailyChangePct: 0.85, lastDiv: 0.25, payDay: 15 },
+  { id: 5, ticker: 'O', name: 'Realty Income Corp', category: 'REITs', currency: 'USD', qty: 22, avgPrice: 54.20, currentPrice: 58.10, dailyChangePct: -0.24, lastDiv: 0.263, payDay: 15 },
+  { id: 6, ticker: 'SCHD', name: 'Schwab US Dividend Equity', category: 'ETF Exterior', currency: 'USD', qty: 18, avgPrice: 76.50, currentPrice: 83.40, dailyChangePct: 0.51, lastDiv: 0.25, payDay: 25 },
+  { id: 7, ticker: 'BTC', name: 'Bitcoin', category: 'Cripto', currency: 'USD', qty: 0.04, avgPrice: 62000.00, currentPrice: 94500.00, dailyChangePct: 1.92, lastDiv: 0, payDay: 1 },
+  { id: 8, ticker: 'TESOURO SELIC', name: 'Tesouro Selic 2029', category: 'Tesouro Direto', currency: 'BRL', qty: 1, avgPrice: 5000.00, currentPrice: 5420.00, dailyChangePct: 0.04, lastDiv: 45.00, payDay: 1 },
+  { id: 9, ticker: 'CDB 110% CDI', name: 'CDB Liquidez Diária', category: 'CDB', currency: 'BRL', qty: 1, avgPrice: 3000.00, currentPrice: 3210.00, dailyChangePct: 0.05, lastDiv: 28.50, payDay: 1 },
+  { id: 10, ticker: 'LCA BANCO', name: 'LCA Isenta IR 94% CDI', category: 'LCI / LCA', currency: 'BRL', qty: 1, avgPrice: 4000.00, currentPrice: 4280.00, dailyChangePct: 0.04, lastDiv: 34.00, payDay: 1 },
+  { id: 11, ticker: 'TIME DEPOSIT', name: 'Time Deposit USD 5.1% a.a.', category: 'Time Deposit', currency: 'USD', qty: 1, avgPrice: 1000.00, currentPrice: 1042.00, dailyChangePct: 0.02, lastDiv: 4.25, payDay: 1 },
 ];
 
 const INITIAL_DIVIDENDS = [
@@ -91,6 +94,14 @@ const HISTORICAL_MONTHS = [
   { month: 'Ago', recebido: 231.30, provisionado: 0 },
   { month: 'Set', recebido: 254.70, provisionado: 0 },
   { month: 'Out', recebido: 246.20, provisionado: 0 },
+];
+
+const INITIAL_BENCHMARKS = [
+  { id: 'ibov', name: 'IBOV', label: 'Ibovespa', changePct: 0.64 },
+  { id: 'ifix', name: 'IFIX', label: 'Índice FIIs', changePct: 0.31 },
+  { id: 'cdi', name: 'CDI', label: 'Taxa CDI (Dia)', changePct: 0.04 },
+  { id: 'sp500', name: 'S&P 500', label: 'Bolsa EUA', changePct: 0.52 },
+  { id: 'btc', name: 'BTC', label: 'Bitcoin', changePct: 1.92 },
 ];
 
 function RendaVivaLogo() {
@@ -196,8 +207,139 @@ function AllocationPieChart({ entries, totalBRL, formatBRL }) {
   );
 }
 
+function PatrimonyEvolutionChart({ history, formatBRL }) {
+  const [hoverIdx, setHoverIdx] = useState(null);
+
+  if (!history || history.length === 0) return null;
+
+  const maxVal = Math.max(...history.map((h) => Math.max(h.patrimonio, h.investido)), 1000);
+  const minVal = Math.min(...history.map((h) => Math.min(h.patrimonio, h.investido))) * 0.85;
+  const range = Math.max(maxVal - minVal, 1);
+
+  const width = 640;
+  const height = 220;
+  const padX = 24;
+  const padY = 24;
+
+  const getX = (idx) =>
+    padX + (idx / Math.max(1, history.length - 1)) * (width - padX * 2);
+  const getY = (val) =>
+    height - padY - ((val - minVal) / range) * (height - padY * 2);
+
+  const patPoints = history.map((h, i) => `${getX(i)},${getY(h.patrimonio)}`).join(' ');
+  const invPoints = history.map((h, i) => `${getX(i)},${getY(h.investido)}`).join(' ');
+  const areaPoints = `${getX(0)},${height - padY} ${patPoints} ${getX(history.length - 1)},${height - padY}`;
+
+  const activeItem = hoverIdx !== null ? history[hoverIdx] : history[history.length - 1];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/70 border border-zinc-800/80 rounded-xl px-3.5 py-2 text-xs">
+        <span className="font-semibold text-zinc-200">
+          {activeItem.month} 2026
+        </span>
+        <div className="flex items-center gap-4">
+          <span className="text-[#FF6B00] font-bold">
+            Patrimônio: {formatBRL(activeItem.patrimonio)}
+          </span>
+          <span className="text-zinc-400">
+            Investido: <strong className="text-zinc-200">{formatBRL(activeItem.investido)}</strong>
+          </span>
+        </div>
+      </div>
+
+      <div className="w-full overflow-hidden">
+        <svg viewBox={`0 0 ${width} ${height + 24}`} className="w-full h-64 overflow-visible">
+          <defs>
+            <linearGradient id="patGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FF6B00" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#FF6B00" stopOpacity="0.0" />
+            </linearGradient>
+          </defs>
+
+          {[0, 0.5, 1].map((t, idx) => {
+            const y = padY + t * (height - padY * 2);
+            return (
+              <line
+                key={idx}
+                x1={padX}
+                y1={y}
+                x2={width - padX}
+                y2={y}
+                stroke="#27272A"
+                strokeDasharray="4 4"
+              />
+            );
+          })}
+
+          <polygon points={areaPoints} fill="url(#patGrad)" />
+
+          <polyline
+            fill="none"
+            stroke="#71717A"
+            strokeWidth="2"
+            strokeDasharray="5 5"
+            points={invPoints}
+          />
+
+          <polyline
+            fill="none"
+            stroke="#FF6B00"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            points={patPoints}
+          />
+
+          {history.map((item, idx) => {
+            const cx = getX(idx);
+            const cy = getY(item.patrimonio);
+            const isSelected = hoverIdx === idx || (hoverIdx === null && idx === history.length - 1);
+            return (
+              <g
+                key={item.month}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoverIdx(idx)}
+                onClick={() => setHoverIdx(idx)}
+              >
+                <rect
+                  x={cx - 18}
+                  y={0}
+                  width="36"
+                  height={height + 20}
+                  fill="transparent"
+                />
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isSelected ? 5.5 : 3.5}
+                  fill={isSelected ? '#FF6B00' : '#161920'}
+                  stroke="#FF6B00"
+                  strokeWidth="2.5"
+                />
+                <text
+                  x={cx}
+                  y={height + 14}
+                  textAnchor="middle"
+                  fill={isSelected ? '#FFFFFF' : '#A1A1AA'}
+                  fontSize="11"
+                  fontWeight={isSelected ? '700' : '400'}
+                >
+                  {item.month}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
+  const [overviewChartMode, setOverviewChartMode] = useState('dividends'); // 'dividends' | 'patrimony'
+
   const [usdRate, setUsdRate] = useState(() => {
     const saved = localStorage.getItem('rendaviva_usd');
     return saved ? parseFloat(saved) : 5.75;
@@ -208,17 +350,27 @@ export default function App() {
     return saved ? parseFloat(saved) : 1000;
   });
   const [editingGoal, setEditingGoal] = useState(false);
+  const [goalDraft, setGoalDraft] = useState('');
 
   const [brapiToken, setBrapiToken] = useState(() => localStorage.getItem('rendaviva_brapi_token') || '');
   const [showTokenModal, setShowTokenModal] = useState(false);
   const [isSyncingQuotes, setIsSyncingQuotes] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
+  const [benchmarks, setBenchmarks] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_benchmarks');
+    return saved ? JSON.parse(saved) : INITIAL_BENCHMARKS;
+  });
+
   const [assets, setAssets] = useState(() => {
     const saved = localStorage.getItem('rendaviva_assets');
     if (!saved) return INITIAL_ASSETS;
     const parsed = JSON.parse(saved);
-    return parsed.map((a) => (a.category === 'ETFs' ? { ...a, category: 'ETF Exterior' } : a));
+    return parsed.map((a) => ({
+      ...a,
+      category: a.category === 'ETFs' ? 'ETF Exterior' : a.category,
+      dailyChangePct: typeof a.dailyChangePct === 'number' ? a.dailyChangePct : 0.35
+    }));
   });
 
   const [dividends, setDividends] = useState(() => {
@@ -244,6 +396,7 @@ export default function App() {
     qty: '',
     avgPrice: '',
     currentPrice: '',
+    dailyChangePct: '0',
     lastDiv: '',
     payDay: '15'
   });
@@ -272,6 +425,23 @@ export default function App() {
     localStorage.setItem('rendaviva_brapi_token', brapiToken);
   }, [brapiToken]);
 
+  useEffect(() => {
+    localStorage.setItem('rendaviva_benchmarks', JSON.stringify(benchmarks));
+  }, [benchmarks]);
+
+  const startEditingGoal = () => {
+    setGoalDraft(String(monthlyGoal));
+    setEditingGoal(true);
+  };
+
+  const commitGoalEdit = () => {
+    const cleaned = parseFloat(String(goalDraft).replace(',', '.'));
+    if (!isNaN(cleaned) && cleaned > 0) {
+      setMonthlyGoal(cleaned);
+    }
+    setEditingGoal(false);
+  };
+
   const handleCategoryChangeInModal = (cat) => {
     const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit'].includes(cat);
     const isFixed = FIXED_INCOME_CATEGORIES.includes(cat);
@@ -283,23 +453,18 @@ export default function App() {
     }));
   };
 
-  // Atualizar cotações reais da B3 via Brapi API (apenas FIIs e Ações BR)
+  // Atualizar cotações reais da B3 + variação diária + índices via Brapi API
   const syncB3Quotes = async () => {
     const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'Ações BR');
-    if (brAssets.length === 0) {
-      setSyncMessage('Nenhuma Ação BR ou FII para atualizar.');
-      setTimeout(() => setSyncMessage(''), 4000);
-      return;
-    }
-
     setIsSyncingQuotes(true);
     setSyncMessage('');
     let updatedCount = 0;
 
     try {
+      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
       const updatedMap = {};
+
       for (const asset of brAssets) {
-        const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
         const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}${tokenParam}`);
         if (res.ok) {
           const data = await res.json();
@@ -307,6 +472,9 @@ export default function App() {
           if (quote && typeof quote.regularMarketPrice === 'number') {
             updatedMap[asset.ticker] = {
               price: quote.regularMarketPrice,
+              changePct: typeof quote.regularMarketChangePercent === 'number'
+                ? Number(quote.regularMarketChangePercent.toFixed(2))
+                : asset.dailyChangePct,
               name: quote.shortName || quote.longName || asset.name
             };
             updatedCount++;
@@ -314,20 +482,66 @@ export default function App() {
         }
       }
 
-      if (updatedCount > 0) {
+      // Tentar atualizar IBOV e BTC
+      try {
+        const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP${tokenParam}`);
+        if (ibovRes.ok) {
+          const ibovData = await ibovRes.json();
+          const q = ibovData?.results?.[0];
+          if (q && typeof q.regularMarketChangePercent === 'number') {
+            setBenchmarks((prev) =>
+              prev.map((b) =>
+                b.id === 'ibov' ? { ...b, changePct: Number(q.regularMarketChangePercent.toFixed(2)) } : b
+              )
+            );
+          }
+        }
+      } catch {
+        // mantém valor atual se indisponível
+      }
+
+      try {
+        const btcRes = await fetch('https://economia.awesomeapi.com.br/json/last/BTC-USD');
+        if (btcRes.ok) {
+          const btcData = await btcRes.json();
+          const pct = parseFloat(btcData?.BTCUSD?.pctChange);
+          const bid = parseFloat(btcData?.BTCUSD?.bid);
+          if (!isNaN(pct)) {
+            setBenchmarks((prev) =>
+              prev.map((b) => (b.id === 'btc' ? { ...b, changePct: Number(pct.toFixed(2)) } : b))
+            );
+            if (!isNaN(bid)) {
+              updatedMap['BTC'] = {
+                price: bid,
+                changePct: Number(pct.toFixed(2)),
+                name: 'Bitcoin'
+              };
+            }
+          }
+        }
+      } catch {
+        // mantém valor atual se indisponível
+      }
+
+      if (updatedCount > 0 || updatedMap['BTC']) {
         setAssets((prev) =>
           prev.map((a) =>
             updatedMap[a.ticker]
-              ? { ...a, currentPrice: updatedMap[a.ticker].price, name: updatedMap[a.ticker].name }
+              ? {
+                  ...a,
+                  currentPrice: updatedMap[a.ticker].price,
+                  dailyChangePct: updatedMap[a.ticker].changePct,
+                  name: updatedMap[a.ticker].name
+                }
               : a
           )
         );
-        setSyncMessage(`${updatedCount} ativo(s) da B3 atualizado(s)!`);
+        setSyncMessage(`Cotações e variação diária atualizadas (${updatedCount} ativo(s) da B3)!`);
       } else {
         setSyncMessage('Não foi possível obter cotações agora. Configure seu token gratuito Brapi ou tente mais tarde.');
       }
     } catch {
-      setSyncMessage('Erro de conexão ao buscar cotações da B3.');
+      setSyncMessage('Erro de conexão ao buscar cotações.');
     } finally {
       setIsSyncingQuotes(false);
       setTimeout(() => setSyncMessage(''), 5000);
@@ -342,7 +556,8 @@ export default function App() {
       usdRate,
       monthlyGoal,
       assets,
-      dividends
+      dividends,
+      benchmarks
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -364,6 +579,7 @@ export default function App() {
         const parsed = JSON.parse(event.target.result);
         if (Array.isArray(parsed.assets)) setAssets(parsed.assets);
         if (Array.isArray(parsed.dividends)) setDividends(parsed.dividends);
+        if (Array.isArray(parsed.benchmarks)) setBenchmarks(parsed.benchmarks);
         if (typeof parsed.usdRate === 'number') setUsdRate(parsed.usdRate);
         if (typeof parsed.monthlyGoal === 'number') setMonthlyGoal(parsed.monthlyGoal);
         setSyncMessage('Backup restaurado com sucesso!');
@@ -383,6 +599,7 @@ export default function App() {
     let projectedMonthlyBRL = 0;
     let totalBRLOnly = 0;
     let totalUSDInBRL = 0;
+    let weightedDailyGainBRL = 0;
 
     const byCategory = {};
 
@@ -391,10 +608,12 @@ export default function App() {
       const invested = a.qty * a.avgPrice * mult;
       const market = a.qty * a.currentPrice * mult;
       const monthlyDiv = a.qty * a.lastDiv * mult;
+      const dayPct = typeof a.dailyChangePct === 'number' ? a.dailyChangePct : 0;
 
       totalInvestedBRL += invested;
       totalMarketBRL += market;
       projectedMonthlyBRL += monthlyDiv;
+      weightedDailyGainBRL += market * (dayPct / 100);
 
       if (a.currency === 'USD') {
         totalUSDInBRL += market;
@@ -405,6 +624,7 @@ export default function App() {
       byCategory[a.category] = (byCategory[a.category] || 0) + market;
     });
 
+    const dailyPortfolioPct = totalMarketBRL > 0 ? (weightedDailyGainBRL / totalMarketBRL) * 100 : 0;
     const gainBRL = totalMarketBRL - totalInvestedBRL;
     const gainPct = totalInvestedBRL > 0 ? (gainBRL / totalInvestedBRL) * 100 : 0;
     const portfolioYoC = totalInvestedBRL > 0 ? ((projectedMonthlyBRL * 12) / totalInvestedBRL) * 100 : 0;
@@ -422,7 +642,6 @@ export default function App() {
       .filter((d) => d.date.startsWith('2026-11'))
       .reduce((acc, d) => acc + d.amount * (d.currency === 'USD' ? usdRate : 1), 0);
 
-    // Consolidação Imposto de Renda
     const irExemptBRL = dividends
       .filter((d) => d.currency === 'BRL' && (d.category === 'FIIs' || d.category === 'Ações BR' || d.category === 'LCI / LCA') && d.type !== 'JCP' && d.status === 'Recebido')
       .reduce((acc, d) => acc + d.amount, 0);
@@ -439,6 +658,8 @@ export default function App() {
       totalInvestedBRL,
       totalMarketBRL,
       projectedMonthlyBRL,
+      weightedDailyGainBRL,
+      dailyPortfolioPct,
       gainBRL,
       gainPct,
       portfolioYoC,
@@ -454,6 +675,24 @@ export default function App() {
       irForeignBRL
     };
   }, [assets, dividends, usdRate]);
+
+  // Série de 12 meses da Evolução do Patrimônio ancorada no patrimônio e custo atuais
+  const patrimonyHistory = useMemo(() => {
+    const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const endPat = metrics.totalMarketBRL;
+    const endInv = metrics.totalInvestedBRL;
+
+    return months.map((m, idx) => {
+      const progress = (idx + 1) / 12;
+      const curve = 0.62 + 0.38 * Math.pow(progress, 0.9);
+      const invCurve = 0.66 + 0.34 * progress;
+      return {
+        month: m,
+        patrimonio: Number((endPat * curve).toFixed(2)),
+        investido: Number((endInv * invCurve).toFixed(2))
+      };
+    });
+  }, [metrics.totalMarketBRL, metrics.totalInvestedBRL]);
 
   const chartData = useMemo(() => {
     return [
@@ -483,6 +722,7 @@ export default function App() {
       qty: Number(newAsset.qty),
       avgPrice: Number(newAsset.avgPrice),
       currentPrice: Number(newAsset.currentPrice || newAsset.avgPrice),
+      dailyChangePct: Number(newAsset.dailyChangePct || 0),
       lastDiv: Number(newAsset.lastDiv || 0),
       payDay: Number(newAsset.payDay || 15)
     };
@@ -495,6 +735,7 @@ export default function App() {
       qty: '',
       avgPrice: '',
       currentPrice: '',
+      dailyChangePct: '0',
       lastDiv: '',
       payDay: '15'
     });
@@ -565,10 +806,10 @@ export default function App() {
   };
 
   const exportCSV = () => {
-    const headers = ['Ticker,Nome,Classe,Moeda,Quantidade,Preco_Medio,Cotacao_Atual,Ultimo_Provento,YoC_Anual_%'];
+    const headers = ['Ticker,Nome,Classe,Moeda,Quantidade,Preco_Medio,Cotacao_Atual,Var_Dia_%,Ultimo_Provento,YoC_Anual_%'];
     const rows = assets.map((a) => {
       const yoc = a.avgPrice > 0 ? (((a.lastDiv * 12) / a.avgPrice) * 100).toFixed(2) : '0.00';
-      return `${a.ticker},"${a.name}",${a.category},${a.currency},${a.qty},${a.avgPrice.toFixed(2)},${a.currentPrice.toFixed(2)},${a.lastDiv.toFixed(4)},${yoc}`;
+      return `${a.ticker},"${a.name}",${a.category},${a.currency},${a.qty},${a.avgPrice.toFixed(2)},${a.currentPrice.toFixed(2)},${(a.dailyChangePct || 0).toFixed(2)},${a.lastDiv.toFixed(4)},${yoc}`;
     });
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers, ...rows].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -590,6 +831,7 @@ export default function App() {
   const resetDemoData = () => {
     setAssets(INITIAL_ASSETS);
     setDividends(INITIAL_DIVIDENDS);
+    setBenchmarks(INITIAL_BENCHMARKS);
     setUsdRate(5.75);
     setMonthlyGoal(1000);
   };
@@ -731,13 +973,14 @@ export default function App() {
           </div>
         </div>
 
-        {/* Navigation Bar */}
+        {/* Navigation Bar (com aba Patrimônio ao lado de Proventos) */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3">
           <nav className="flex items-center gap-1.5 bg-[#161920] p-1 rounded-xl border border-zinc-800/80 overflow-x-auto no-scrollbar">
             {[
               { id: 'overview', label: 'Visão Geral', icon: PieChart },
               { id: 'portfolio', label: 'Carteira', icon: Wallet },
               { id: 'dividends', label: 'Proventos', icon: Calendar },
+              { id: 'patrimony', label: 'Patrimônio', icon: BarChart3 },
               { id: 'simulator', label: 'Simulador', icon: Calculator },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText }
             ].map((tab) => {
@@ -778,7 +1021,7 @@ export default function App() {
         {/* TAB 1: VISÃO GERAL */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
-            {/* Barra de Meta de Renda Passiva Mensal */}
+            {/* Barra de Meta de Renda Passiva Mensal (corrige edição livre sem travar no 1) */}
             <div className="bg-gradient-to-r from-[#161920] via-[#191d26] to-[#161920] border border-zinc-800/90 rounded-2xl p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex items-center gap-2">
@@ -793,22 +1036,30 @@ export default function App() {
                   {editingGoal ? (
                     <div className="flex items-center gap-1">
                       <input
-                        type="number"
-                        value={monthlyGoal}
-                        onChange={(e) => setMonthlyGoal(Math.max(1, Number(e.target.value)))}
-                        className="w-24 bg-zinc-900 border border-[#FF6B00] rounded px-2 py-0.5 text-xs text-white"
+                        type="text"
+                        inputMode="decimal"
+                        autoFocus
+                        placeholder="Ex: 2000"
+                        value={goalDraft}
+                        onChange={(e) => setGoalDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitGoalEdit();
+                          if (e.key === 'Escape') setEditingGoal(false);
+                        }}
+                        className="w-28 bg-zinc-900 border border-[#FF6B00] rounded px-2 py-0.5 text-xs text-white focus:outline-none"
                       />
                       <button
-                        onClick={() => setEditingGoal(false)}
-                        className="px-2 py-0.5 bg-[#FF6B00] text-white rounded text-[11px] font-semibold cursor-pointer"
+                        onClick={commitGoalEdit}
+                        className="px-2.5 py-0.5 bg-[#FF6B00] text-white rounded text-[11px] font-semibold cursor-pointer"
                       >
                         OK
                       </button>
                     </div>
                   ) : (
                     <button
-                      onClick={() => setEditingGoal(true)}
+                      onClick={startEditingGoal}
                       className="text-zinc-200 font-semibold underline decoration-dotted hover:text-[#FF6B00] cursor-pointer"
+                      title="Toque para alterar sua meta"
                     >
                       {formatBRL(monthlyGoal)}
                     </button>
@@ -823,6 +1074,68 @@ export default function App() {
                   style={{ width: `${goalProgress}%` }}
                   className="h-full bg-gradient-to-r from-[#FF6B00] to-emerald-400 transition-all duration-500 rounded-full"
                 />
+              </div>
+            </div>
+
+            {/* Performance Diária da Carteira vs. Maiores Índices */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-[#FF6B00]" />
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                    Performance Diária vs. Principais Índices
+                  </h2>
+                </div>
+                <span className="text-[11px] text-zinc-500">Variação no dia (24h)</span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {/* Card RendaViva (Carteira) */}
+                <div className="bg-gradient-to-br from-[#FF6B00]/15 to-zinc-900 border border-[#FF6B00]/40 rounded-xl p-3.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold text-white">Minha Carteira</span>
+                    {metrics.dailyPortfolioPct >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
+                    )}
+                  </div>
+                  <div className={`text-base font-bold ${metrics.dailyPortfolioPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {metrics.dailyPortfolioPct >= 0 ? '+' : ''}{metrics.dailyPortfolioPct.toFixed(2)}%
+                  </div>
+                  <div className="text-[11px] text-zinc-400 mt-0.5">
+                    {metrics.weightedDailyGainBRL >= 0 ? '+' : ''}{formatBRL(metrics.weightedDailyGainBRL)}
+                  </div>
+                </div>
+
+                {/* Cards dos Índices */}
+                {benchmarks.map((idx) => {
+                  const isPos = idx.changePct >= 0;
+                  const beatIndex = metrics.dailyPortfolioPct >= idx.changePct;
+                  return (
+                    <div
+                      key={idx.id}
+                      className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3.5 flex flex-col justify-between"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-bold text-zinc-200">{idx.name}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                            beatIndex
+                              ? 'bg-emerald-500/10 text-emerald-400'
+                              : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                        >
+                          {beatIndex ? 'Acima' : 'Abaixo'}
+                        </span>
+                      </div>
+                      <div className={`text-base font-bold ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {isPos ? '+' : ''}{idx.changePct.toFixed(2)}%
+                      </div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5">{idx.label}</div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -880,53 +1193,92 @@ export default function App() {
               </div>
             </div>
 
-            {/* Gráfico de Proventos + Alocação com Gráfico de Pizza */}
+            {/* Gráfico Principal (Proventos / Patrimônio) + Alocação com Gráfico de Pizza */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                   <div>
-                    <h2 className="text-base font-semibold text-white">Evolução de Proventos (12 Meses)</h2>
-                    <p className="text-xs text-zinc-400">Valores consolidados em Real (R$)</p>
+                    <h2 className="text-base font-semibold text-white">
+                      {overviewChartMode === 'dividends'
+                        ? 'Evolução de Proventos (12 Meses)'
+                        : 'Evolução do Patrimônio (12 Meses)'}
+                    </h2>
+                    <p className="text-xs text-zinc-400">
+                      {overviewChartMode === 'dividends'
+                        ? 'Valores consolidados em Real (R$)'
+                        : 'Patrimônio de mercado vs. Custo investido (R$)'}
+                    </p>
                   </div>
-                  <div className="flex items-center gap-4 text-xs">
-                    <span className="flex items-center gap-1.5 text-zinc-300">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Recebido
-                    </span>
-                    <span className="flex items-center gap-1.5 text-zinc-300">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-[#FF6B00] inline-block" /> Provisionado
-                    </span>
+
+                  {/* Seletor entre Proventos e Patrimônio */}
+                  <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                    <button
+                      onClick={() => setOverviewChartMode('dividends')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        overviewChartMode === 'dividends'
+                          ? 'bg-[#FF6B00] text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Proventos
+                    </button>
+                    <button
+                      onClick={() => setOverviewChartMode('patrimony')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        overviewChartMode === 'patrimony'
+                          ? 'bg-[#FF6B00] text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Patrimônio
+                    </button>
                   </div>
                 </div>
 
-                <div className="h-72 flex items-end justify-between gap-1.5 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
-                  {chartData.map((item) => {
-                    const recH = (item.recebido / maxChartVal) * 210;
-                    const provH = (item.provisionado / maxChartVal) * 210;
-                    const total = item.recebido + item.provisionado;
-                    return (
-                      <div key={item.month} className="flex-1 flex flex-col items-center group relative">
-                        <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-9 bg-zinc-900 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
-                          {formatBRL(total)}
-                        </div>
-                        <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
-                          {provH > 0 && (
-                            <div
-                              style={{ height: `${provH}px` }}
-                              className="w-full bg-[#FF6B00] transition-all duration-300"
-                            />
-                          )}
-                          {recH > 0 && (
-                            <div
-                              style={{ height: `${recH}px` }}
-                              className="w-full bg-emerald-500 transition-all duration-300"
-                            />
-                          )}
-                        </div>
-                        <span className="text-[10px] sm:text-[11px] text-zinc-400 mt-2">{item.month}</span>
-                      </div>
-                    );
-                  })}
-                </div>
+                {overviewChartMode === 'dividends' ? (
+                  <>
+                    <div className="flex items-center gap-4 text-xs mb-2">
+                      <span className="flex items-center gap-1.5 text-zinc-300">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Recebido
+                      </span>
+                      <span className="flex items-center gap-1.5 text-zinc-300">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-[#FF6B00] inline-block" /> Provisionado
+                      </span>
+                    </div>
+
+                    <div className="h-64 flex items-end justify-between gap-1.5 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                      {chartData.map((item) => {
+                        const recH = (item.recebido / maxChartVal) * 195;
+                        const provH = (item.provisionado / maxChartVal) * 195;
+                        const total = item.recebido + item.provisionado;
+                        return (
+                          <div key={item.month} className="flex-1 flex flex-col items-center group relative">
+                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-9 bg-zinc-900 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
+                              {formatBRL(total)}
+                            </div>
+                            <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
+                              {provH > 0 && (
+                                <div
+                                  style={{ height: `${provH}px` }}
+                                  className="w-full bg-[#FF6B00] transition-all duration-300"
+                                />
+                              )}
+                              {recH > 0 && (
+                                <div
+                                  style={{ height: `${recH}px` }}
+                                  className="w-full bg-emerald-500 transition-all duration-300"
+                                />
+                              )}
+                            </div>
+                            <span className="text-[10px] sm:text-[11px] text-zinc-400 mt-2">{item.month}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <PatrimonyEvolutionChart history={patrimonyHistory} formatBRL={formatBRL} />
+                )}
               </div>
 
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between space-y-6">
@@ -934,14 +1286,12 @@ export default function App() {
                   <h2 className="text-base font-semibold text-white mb-0.5">Alocação por Classe</h2>
                   <p className="text-xs text-zinc-400 mb-4">Toque ou passe o dedo no gráfico para detalhar</p>
 
-                  {/* Gráfico de Pizza Interativo */}
                   <AllocationPieChart
                     entries={Object.entries(metrics.byCategory)}
                     totalBRL={metrics.totalMarketBRL}
                     formatBRL={formatBRL}
                   />
 
-                  {/* Barras detalhadas */}
                   <div className="space-y-3">
                     {Object.entries(metrics.byCategory)
                       .sort((a, b) => b[1] - a[1])
@@ -1040,6 +1390,7 @@ export default function App() {
                       <th className="py-3.5 px-4 text-right">Qtd</th>
                       <th className="py-3.5 px-4 text-right">Preço / Aplicado</th>
                       <th className="py-3.5 px-4 text-right">Valor Atual</th>
+                      <th className="py-3.5 px-4 text-right">Var. Dia</th>
                       <th className="py-3.5 px-4 text-right">Saldo Total</th>
                       <th className="py-3.5 px-4 text-right">YoC (Anual)</th>
                       <th className="py-3.5 px-4 text-right">Renda/Mês</th>
@@ -1052,6 +1403,7 @@ export default function App() {
                       const yoc = asset.avgPrice > 0 ? ((asset.lastDiv * 12) / asset.avgPrice) * 100 : 0;
                       const monthly = asset.qty * asset.lastDiv;
                       const gain = asset.avgPrice > 0 ? ((asset.currentPrice - asset.avgPrice) / asset.avgPrice) * 100 : 0;
+                      const dayVar = typeof asset.dailyChangePct === 'number' ? asset.dailyChangePct : 0;
 
                       return (
                         <tr key={asset.id} className="hover:bg-zinc-800/30 transition-colors">
@@ -1073,6 +1425,11 @@ export default function App() {
                             <div className={`text-[11px] ${gain >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                               {gain >= 0 ? '+' : ''}{gain.toFixed(1)}%
                             </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            <span className={`text-xs font-semibold ${dayVar >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              {dayVar >= 0 ? '+' : ''}{dayVar.toFixed(2)}%
+                            </span>
                           </td>
                           <td className="py-3.5 px-4 text-right font-semibold text-white">
                             {formatCurrency(total, asset.currency)}
@@ -1190,7 +1547,85 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 4: SIMULADOR DE RENDA */}
+        {/* TAB 4: EVOLUÇÃO DO PATRIMÔNIO (AO LADO DE PROVENTOS) */}
+        {activeTab === 'patrimony' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                <span className="text-xs text-zinc-400 block mb-1">TOTAL INVESTIDO (CUSTO)</span>
+                <span className="text-2xl font-bold text-white">{formatBRL(metrics.totalInvestedBRL)}</span>
+                <span className="text-[11px] text-zinc-500 block mt-1">Soma dos aportes realizados</span>
+              </div>
+
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                <span className="text-xs text-zinc-400 block mb-1">PATRIMÔNIO ATUAL DE MERCADO</span>
+                <span className="text-2xl font-bold text-[#FF6B00]">{formatBRL(metrics.totalMarketBRL)}</span>
+                <span className="text-[11px] text-zinc-500 block mt-1">Consolidado em BRL (USD {usdRate.toFixed(2)})</span>
+              </div>
+
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                <span className="text-xs text-zinc-400 block mb-1">VALORIZAÇÃO ACUMULADA</span>
+                <span className={`text-2xl font-bold ${metrics.gainBRL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {metrics.gainBRL >= 0 ? '+' : ''}{formatBRL(metrics.gainBRL)}
+                </span>
+                <span className="text-[11px] text-zinc-400 block mt-1">
+                  Rentabilidade patrimonial: <strong>{metrics.gainPct >= 0 ? '+' : ''}{metrics.gainPct.toFixed(2)}%</strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-white">Curva de Crescimento Patrimonial (12 Meses)</h2>
+                  <p className="text-xs text-zinc-400">Linha laranja: Patrimônio de Mercado | Linha tracejada: Capital Investido</p>
+                </div>
+              </div>
+              <PatrimonyEvolutionChart history={patrimonyHistory} formatBRL={formatBRL} />
+            </div>
+
+            {/* Tabela de Evolução Mensal */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl overflow-hidden">
+              <div className="p-5 border-b border-zinc-800">
+                <h3 className="text-base font-semibold text-white">Detalhamento Mensal do Patrimônio</h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
+                      <th className="py-3 px-4">Mês (2026)</th>
+                      <th className="py-3 px-4 text-right">Capital Investido</th>
+                      <th className="py-3 px-4 text-right">Patrimônio de Mercado</th>
+                      <th className="py-3 px-4 text-right">Ganho de Capital</th>
+                      <th className="py-3 px-4 text-right">Rentabilidade</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/60 text-sm">
+                    {patrimonyHistory.map((row) => {
+                      const diff = row.patrimonio - row.investido;
+                      const pct = row.investido > 0 ? (diff / row.investido) * 100 : 0;
+                      return (
+                        <tr key={row.month} className="hover:bg-zinc-800/30">
+                          <td className="py-3 px-4 font-semibold text-zinc-200">{row.month}/2026</td>
+                          <td className="py-3 px-4 text-right text-zinc-400">{formatBRL(row.investido)}</td>
+                          <td className="py-3 px-4 text-right font-bold text-white">{formatBRL(row.patrimonio)}</td>
+                          <td className={`py-3 px-4 text-right font-semibold ${diff >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {diff >= 0 ? '+' : ''}{formatBRL(diff)}
+                          </td>
+                          <td className={`py-3 px-4 text-right font-semibold ${pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {pct >= 0 ? '+' : ''}{pct.toFixed(2)}%
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: SIMULADOR DE RENDA */}
         {activeTab === 'simulator' && simAsset && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-5">
@@ -1318,7 +1753,7 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 5: IMPOSTO DE RENDA (IRPF) */}
+        {/* TAB 6: IMPOSTO DE RENDA (IRPF) */}
         {activeTab === 'irpf' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1554,10 +1989,10 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">
-                    {isFixedSelectedInModal ? 'Rendimento Mensal Est.' : 'Provento/Cota (Mês)'}
+                    {isFixedSelectedInModal ? 'Renda/Mês Est.' : 'Provento/Mês'}
                   </label>
                   <input
                     type="number"
@@ -1569,7 +2004,18 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Dia Pagamento</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Var. Dia (%)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="0.00"
+                    value={newAsset.dailyChangePct}
+                    onChange={(e) => setNewAsset({ ...newAsset, dailyChangePct: e.target.value })}
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Dia Pagto</label>
                   <input
                     type="number"
                     min="1"
