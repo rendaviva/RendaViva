@@ -1549,171 +1549,112 @@ export default function App() {
               </div>
             </div>
 
-            {/* 3º BLOCO: GRÁFICO PRINCIPAL (PROVENTOS / PATRIMÔNIO COM 6M, 12M, TUDO) + ALOCAÇÃO */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
-                
-                {/* BLOQUEIO DE TELA SE O MODO FOR PATRIMÔNIO E NÃO FOR PRO */}
-                {!isPro && overviewChartMode === 'patrimony' && (
-                  <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />
-                )}
+            {/* 3º BLOCO: GRÁFICO PRINCIPAL (PROVENTOS / PATRIMÔNIO COM 6M, 12M, TUDO) */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
+              
+              {/* BLOQUEIO DE TELA SE O MODO FOR PATRIMÔNIO E NÃO FOR PRO */}
+              {!isPro && overviewChartMode === 'patrimony' && (
+                <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />
+              )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                  <div>
-                    <h2 className="text-base font-semibold text-white">
-                      {overviewChartMode === 'dividends'
-                        ? 'Evolução de Proventos'
-                        : 'Evolução do Patrimônio'}
-                    </h2>
-                    <p className="text-xs text-zinc-400">
-                      {overviewChartMode === 'dividends'
-                        ? 'Valores consolidados em Real (R$)'
-                        : 'Patrimônio de mercado vs. Custo investido (R$)'}
-                    </p>
-                  </div>
-
-                  {/* Controles: Período (6M / 12M / Tudo) + Tipo (Proventos / Patrimônio) */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <TimeframeSelector value={currentRange} onChange={handleRangeChange} />
-
-                    <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
-                      <button
-                        onClick={() => setOverviewChartMode('dividends')}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                          overviewChartMode === 'dividends'
-                            ? 'bg-[#FF6B00] text-white'
-                            : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        Proventos
-                      </button>
-                      <button
-                        onClick={() => setOverviewChartMode('patrimony')}
-                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer relative ${
-                          overviewChartMode === 'patrimony'
-                            ? 'bg-[#FF6B00] text-white'
-                            : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        Patrimônio
-                        {!isPro && (
-                          <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {overviewChartMode === 'dividends' ? (
-                  <>
-                    <div className="flex items-center gap-4 text-xs mb-2">
-                      <span className="flex items-center gap-1.5 text-zinc-300">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Recebido
-                      </span>
-                      <span className="flex items-center gap-1.5 text-zinc-300">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-[#FF6B00] inline-block" /> Provisionado
-                      </span>
-                    </div>
-
-                    <div className="h-64 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
-                      {filteredDividendsHistory.map((item, idx) => {
-                        const recH = (item.recebido / maxChartVal) * 195;
-                        const provH = (item.provisionado / maxChartVal) * 195;
-                        const total = item.recebido + item.provisionado;
-                        const isAll = filteredDividendsHistory.length > 12;
-                        const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
-                        return (
-                          <div key={item.month} className="flex-1 flex flex-col items-center group relative">
-                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-11 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
-                              <span className="text-zinc-400 mr-1">{item.month}:</span>
-                              <strong className="text-white">{formatBRL(total)}</strong>
-                            </div>
-                            <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
-                              {provH > 0 && (
-                                <div
-                                  style={{ height: `${provH}px` }}
-                                  className="w-full bg-[#FF6B00] transition-all duration-300"
-                                />
-                              )}
-                              {recH > 0 && (
-                                <div
-                                  style={{ height: `${recH}px` }}
-                                  className="w-full bg-emerald-500 transition-all duration-300"
-                                />
-                              )}
-                            </div>
-                            <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap">
-                              {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : (
-                  <PatrimonyEvolutionChart history={filteredPatrimonyHistory} formatBRL={formatBRL} />
-                )}
-              </div>
-
-              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
-                  <h2 className="text-base font-semibold text-white mb-0.5">Alocação por Classe</h2>
-                  <p className="text-xs text-zinc-400 mb-4">Toque ou passe o dedo no gráfico para detalhar</p>
-
-                  <AllocationPieChart
-                    entries={Object.entries(metrics.byCategory)}
-                    totalBRL={metrics.totalMarketBRL}
-                    formatBRL={formatBRL}
-                  />
-
-                  <div className="space-y-3">
-                    {Object.entries(metrics.byCategory)
-                      .sort((a, b) => b[1] - a[1])
-                      .map(([cat, val]) => {
-                        const pct = metrics.totalMarketBRL > 0 ? (val / metrics.totalMarketBRL) * 100 : 0;
-                        const barClass = CATEGORY_COLORS[cat]?.bg || 'bg-[#FF6B00]';
-                        return (
-                          <div key={cat}>
-                            <div className="flex justify-between text-xs mb-1">
-                              <span className="font-medium text-zinc-200 flex items-center gap-1.5">
-                                <span className={`w-2 h-2 rounded-full ${barClass}`} />
-                                {cat}
-                              </span>
-                              <span className="text-zinc-400">{pct.toFixed(1)}% ({formatBRL(val)})</span>
-                            </div>
-                            <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-                              <div
-                                style={{ width: `${pct}%` }}
-                                className={`h-full rounded-full ${barClass}`}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
+                  <h2 className="text-base font-semibold text-white">
+                    {overviewChartMode === 'dividends'
+                      ? 'Evolução de Proventos'
+                      : 'Evolução do Patrimônio'}
+                  </h2>
+                  <p className="text-xs text-zinc-400">
+                    {overviewChartMode === 'dividends'
+                      ? 'Valores consolidados em Real (R$)'
+                      : 'Patrimônio de mercado vs. Custo investido (R$)'}
+                  </p>
                 </div>
 
-                <div className="pt-4 border-t border-zinc-800">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3">Exposição Cambial</h3>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3">
-                      <span className="text-[11px] text-zinc-400 block">Brasil (BRL)</span>
-                      <span className="text-sm font-bold text-white">
-                        {metrics.totalMarketBRL > 0 ? ((metrics.totalBRLOnly / metrics.totalMarketBRL) * 100).toFixed(1) : 0}%
-                      </span>
-                    </div>
-                    <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3">
-                      <span className="text-[11px] text-zinc-400 block">Exterior (USD)</span>
-                      <span className="text-sm font-bold text-[#FF6B00]">
-                        {metrics.totalMarketBRL > 0 ? ((metrics.totalUSDInBRL / metrics.totalMarketBRL) * 100).toFixed(1) : 0}%
-                      </span>
-                    </div>
+                {/* Controles: Período (6M / 12M / Tudo) + Tipo (Proventos / Patrimônio) */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <TimeframeSelector value={currentRange} onChange={handleRangeChange} />
+
+                  <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                    <button
+                      onClick={() => setOverviewChartMode('dividends')}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        overviewChartMode === 'dividends'
+                          ? 'bg-[#FF6B00] text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Proventos
+                    </button>
+                    <button
+                      onClick={() => setOverviewChartMode('patrimony')}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer relative ${
+                        overviewChartMode === 'patrimony'
+                          ? 'bg-[#FF6B00] text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Patrimônio
+                      {!isPro && (
+                        <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                        </span>
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>
+
+              {overviewChartMode === 'dividends' ? (
+                <>
+                  <div className="flex items-center gap-4 text-xs mb-2">
+                    <span className="flex items-center gap-1.5 text-zinc-300">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Recebido
+                    </span>
+                    <span className="flex items-center gap-1.5 text-zinc-300">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#FF6B00] inline-block" /> Provisionado
+                    </span>
+                  </div>
+
+                  <div className="h-64 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                    {filteredDividendsHistory.map((item, idx) => {
+                      const recH = (item.recebido / maxChartVal) * 195;
+                      const provH = (item.provisionado / maxChartVal) * 195;
+                      const total = item.recebido + item.provisionado;
+                      const isAll = filteredDividendsHistory.length > 12;
+                      const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
+                      return (
+                        <div key={item.month} className="flex-1 flex flex-col items-center group relative">
+                          <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-11 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
+                            <span className="text-zinc-400 mr-1">{item.month}:</span>
+                            <strong className="text-white">{formatBRL(total)}</strong>
+                          </div>
+                          <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
+                            {provH > 0 && (
+                              <div
+                                style={{ height: `${provH}px` }}
+                                className="w-full bg-[#FF6B00] transition-all duration-300"
+                              />
+                            )}
+                            {recH > 0 && (
+                              <div
+                                style={{ height: `${recH}px` }}
+                                className="w-full bg-emerald-500 transition-all duration-300"
+                              />
+                            )}
+                          </div>
+                          <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap">
+                            {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <PatrimonyEvolutionChart history={filteredPatrimonyHistory} formatBRL={formatBRL} />
+              )}
             </div>
           </div>
         )}
