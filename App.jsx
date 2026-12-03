@@ -526,11 +526,17 @@ export default function App() {
     const saved = localStorage.getItem('rendaviva_assets');
     if (!saved) return INITIAL_ASSETS;
     const parsed = JSON.parse(saved);
-    return parsed.map((a) => ({
-      ...a,
-      category: a.category === 'ETFs' ? 'ETF Exterior' : a.category,
-      dailyChangePct: typeof a.dailyChangePct === 'number' ? a.dailyChangePct : 0.35
-    }));
+    return parsed.map((a) => {
+      const t = String(a.ticker || '').toUpperCase();
+      const isCsmg = t === 'CSMG' || t === 'CSMG3';
+      return {
+        ...a,
+        ticker: t === 'CSMG' ? 'CSMG3' : t,
+        currentPrice: isCsmg ? 64.39 : a.currentPrice,
+        category: a.category === 'ETFs' ? 'ETF Exterior' : a.category,
+        dailyChangePct: typeof a.dailyChangePct === 'number' ? a.dailyChangePct : 0.35
+      };
+    });
   });
 
   const [dividends, setDividends] = useState(() => {
@@ -703,6 +709,22 @@ export default function App() {
       payout: 85.0,
       summary:
         'Transmissão de energia elétrica com receitas previsíveis corrigidas pela inflação (RAP) e alto payout, exigindo atenção ao nível de endividamento e ao custo da dívida em juros elevados.'
+    },
+    CSMG3: {
+      name: 'Copasa ON',
+      price: 64.39,
+      lpa: 4.12,
+      vpa: 38.90,
+      dps12m: 3.45,
+      roe: 10.6,
+      netMargin: 19.8,
+      dy: 5.36,
+      p_l: 15.63,
+      p_vp: 1.66,
+      netDebtEbitda: 1.45,
+      payout: 50.0,
+      summary:
+        'Saneamento básico em Minas Gerais com receita previsível ligada ao fornecimento de água e esgoto, sujeita a revisões tarifárias, metas de universalização e regulação setorial.'
     }
   };
 
@@ -734,7 +756,8 @@ export default function App() {
   };
 
   const handleAnalyzeTickerLookup = async (rawTicker) => {
-    const clean = String(rawTicker || '').trim().toUpperCase();
+    let clean = String(rawTicker || '').trim().toUpperCase();
+    if (clean === 'CSMG') clean = 'CSMG3';
     if (!clean) return;
     if (!isAllowedStockTicker(clean)) {
       setSyncMessage(`O ticker "${clean}" não é uma ação. Esta análise aceita somente Ações (ex: PETR4, VALE3, BBAS3, AAPL) — FIIs e outros ativos não são aceitos.`);
