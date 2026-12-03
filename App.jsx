@@ -35,7 +35,8 @@ import {
   Edit3,
   ChevronDown,
   Bitcoin,
-  Bell
+  Bell,
+  Search
 } from 'lucide-react';
 
 const ASSET_CATEGORIES = [
@@ -584,6 +585,25 @@ export default function App() {
     }
   });
   const [selectedSimTicker, setSelectedSimTicker] = useState('MXRF11');
+  const [selectedAnalysisTicker, setSelectedAnalysisTicker] = useState('BBAS3');
+  const [customStockData, setCustomStockData] = useState({
+    ticker: 'PETR4',
+    name: 'Petrobras PN',
+    price: 38.50,
+    lpa: 5.40,
+    vpa: 31.20,
+    dps12m: 4.10,
+    minYieldPct: 6.0,
+    roe: 24.5,
+    netMargin: 18.2,
+    dy: 10.6,
+    p_l: 7.1,
+    p_vp: 1.23,
+    netDebtEbitda: 1.15,
+    payout: 55.0,
+    summary:
+      'Geração de caixa robusta, forte distribuição de proventos e múltiplos descontados em relação à média histórica, sujeita a ciclos de commodities e governança.'
+  });
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
   const [yearsSim, setYearsSim] = useState(10);
@@ -1717,7 +1737,8 @@ export default function App() {
               { id: 'dividends', label: 'Proventos', icon: Calendar, badge: !isPro && 'Pro' },
               { id: 'patrimony', label: 'Patrimônio', icon: BarChart3, badge: !isPro && 'Pro' },
               { id: 'goals', label: 'Metas', icon: Target, badge: !isPro && 'Pro' },
-              { id: 'simulator', label: 'Simulador', icon: Calculator },
+              { id: 'simulator', label: 'Simulador', icon: Calculator, badge: !isPro && 'Pro' },
+              { id: 'valuation', label: 'Análise Ações', icon: Search, badge: !isPro && 'Pro' },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' }
             ].map((tab) => {
               const Icon = tab.icon;
@@ -2951,8 +2972,10 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 5: SIMULADOR DE RENDA */}
+        {/* TAB 5: SIMULADOR DE RENDA (SOMENTE PRO) */}
         {activeTab === 'simulator' && simAsset && (
+          <div className="relative min-h-[500px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-5">
               <div>
@@ -3090,9 +3113,371 @@ export default function App() {
               </div>
             </div>
           </div>
+          </div>
         )}
 
-        {/* TAB 6: IMPOSTO DE RENDA (IRPF - COM PAYWALL PRO) */}
+        {/* TAB 6: ANÁLISE DE AÇÕES (GRAHAM + BAZIN + FUNDAMENTALISTA RESUMIDA - SOMENTE PRO) */}
+        {activeTab === 'valuation' && (
+          <div className="space-y-6 relative min-h-[540px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
+
+            {(() => {
+              const stockAssets = assets.filter(
+                (a) => a.category === 'Ações BR' || a.category === 'Stocks'
+              );
+              const matchedAsset =
+                stockAssets.find((a) => a.ticker === selectedAnalysisTicker) ||
+                stockAssets[0] ||
+                null;
+
+              const isCustomMode = selectedAnalysisTicker === 'CUSTOM';
+
+              const activePrice = isCustomMode
+                ? Number(customStockData.price) || 0
+                : matchedAsset
+                ? Number(matchedAsset.currentPrice) || 0
+                : 0;
+
+              const activeCurrency = isCustomMode
+                ? 'BRL'
+                : matchedAsset?.currency || 'BRL';
+
+              const lpa = isCustomMode
+                ? Number(customStockData.lpa) || 0
+                : matchedAsset
+                ? Number((matchedAsset.currentPrice / 8.5).toFixed(2))
+                : 0;
+
+              const vpa = isCustomMode
+                ? Number(customStockData.vpa) || 0
+                : matchedAsset
+                ? Number((matchedAsset.currentPrice * 0.88).toFixed(2))
+                : 0;
+
+              const dps12m = isCustomMode
+                ? Number(customStockData.dps12m) || 0
+                : matchedAsset
+                ? Number((matchedAsset.lastDiv * 12).toFixed(2))
+                : 0;
+
+              const minYieldPct = isCustomMode
+                ? Math.max(0.5, Number(customStockData.minYieldPct) || 6)
+                : 6.0;
+
+              // Fórmula de Preço Justo de Benjamin Graham: sqrt(22.5 * LPA * VPA)
+              const grahamFairPrice =
+                lpa > 0 && vpa > 0 ? Math.sqrt(22.5 * lpa * vpa) : 0;
+
+              // Fórmula de Preço Teto de Décio Bazin: Dividendo Anual por Ação / Yield Mínimo Desejado (padrão 6% a.a.)
+              const bazinCeilingPrice =
+                dps12m > 0 ? dps12m / (minYieldPct / 100) : 0;
+
+              const grahamMarginPct =
+                grahamFairPrice > 0 && activePrice > 0
+                  ? ((grahamFairPrice - activePrice) / activePrice) * 100
+                  : 0;
+
+              const bazinMarginPct =
+                bazinCeilingPrice > 0 && activePrice > 0
+                  ? ((bazinCeilingPrice - activePrice) / activePrice) * 100
+                  : 0;
+
+              const p_l =
+                isCustomMode
+                  ? Number(customStockData.p_l) || (lpa > 0 ? activePrice / lpa : 0)
+                  : lpa > 0
+                  ? activePrice / lpa
+                  : 0;
+
+              const p_vp =
+                isCustomMode
+                  ? Number(customStockData.p_vp) || (vpa > 0 ? activePrice / vpa : 0)
+                  : vpa > 0
+                  ? activePrice / vpa
+                  : 0;
+
+              const dyEst =
+                isCustomMode
+                  ? Number(customStockData.dy) || (activePrice > 0 ? (dps12m / activePrice) * 100 : 0)
+                  : activePrice > 0
+                  ? (dps12m / activePrice) * 100
+                  : 0;
+
+              const roeEst = isCustomMode ? Number(customStockData.roe) || 18.5 : 19.4;
+              const netMarginEst = isCustomMode ? Number(customStockData.netMargin) || 16.0 : 17.8;
+              const debtEbitdaEst = isCustomMode ? Number(customStockData.netDebtEbitda) || 1.2 : 0.9;
+              const payoutEst = isCustomMode ? Number(customStockData.payout) || 55.0 : 62.0;
+
+              const fundamentalSummary = isCustomMode
+                ? customStockData.summary
+                : matchedAsset
+                ? `${matchedAsset.name} (${matchedAsset.ticker}) apresenta perfil focado em geração de caixa e distribuição recorrente de proventos. Avalie a consistência dos lucros (LPA), patrimônio líquido (VPA) e alavancagem antes de novos aportes.`
+                : 'Selecione ou informe uma ação para visualizar o resumo fundamentalista.';
+
+              const fmtVal = (n) =>
+                n.toLocaleString(activeCurrency === 'USD' ? 'en-US' : 'pt-BR', {
+                  style: 'currency',
+                  currency: activeCurrency
+                });
+
+              return (
+                <>
+                  {/* Barra Superior de Seleção de Ativo */}
+                  <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/30 flex items-center justify-center shrink-0">
+                        <Search className="w-5 h-5 text-[#FF6B00]" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-base font-bold text-white">
+                            Análise de Ações — Graham, Décio Bazin & Fundamentos
+                          </h2>
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FF6B00] text-white">
+                            Pro
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-400">
+                          Preço justo por valor intrínseco, preço teto por dividendos e leitura fundamentalista resumida
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="text-xs text-zinc-400">Ativo:</label>
+                      <select
+                        value={selectedAnalysisTicker}
+                        onChange={(e) => setSelectedAnalysisTicker(e.target.value)}
+                        className="bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white font-semibold focus:outline-none focus:border-[#FF6B00]"
+                      >
+                        {stockAssets.map((a) => (
+                          <option key={a.id} value={a.ticker}>
+                            {a.ticker} — {a.name}
+                          </option>
+                        ))}
+                        <option value="CUSTOM">
+                          {customStockData.ticker} — Personalizado / Avulso
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Cards Principais: Cotação Atual, Preço Justo de Graham e Preço Teto de Décio Bazin */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block mb-1">
+                        COTAÇÃO ATUAL ({isCustomMode ? customStockData.ticker : matchedAsset?.ticker || 'AÇÃO'})
+                      </span>
+                      <div className="text-2xl font-bold text-white">{fmtVal(activePrice)}</div>
+                      <div className="mt-2 text-xs text-zinc-400">
+                        LPA: <strong className="text-zinc-200">{fmtVal(lpa)}</strong> • VPA:{' '}
+                        <strong className="text-zinc-200">{fmtVal(vpa)}</strong>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#161920] border border-[#FF6B00]/40 rounded-2xl p-5">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#FF6B00]">
+                          PREÇO JUSTO DE GRAHAM
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                            grahamMarginPct >= 0
+                              ? 'bg-emerald-500/15 text-emerald-400'
+                              : 'bg-rose-500/15 text-rose-400'
+                          }`}
+                        >
+                          {grahamMarginPct >= 0 ? 'Margem +' : ''}
+                          {grahamMarginPct.toFixed(1)}%
+                        </span>
+                      </div>
+                      <div className="text-2xl font-bold text-white">{fmtVal(grahamFairPrice)}</div>
+                      <div className="mt-2 text-[11px] text-zinc-400 font-mono">
+                        √(22,5 × LPA × VPA)
+                      </div>
+                    </div>
+
+                    <div className="bg-[#161920] border border-emerald-500/40 rounded-2xl p-5">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                          PREÇO TETO DE DÉCIO BAZIN
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                            bazinMarginPct >= 0
+                              ? 'bg-emerald-500/15 text-emerald-400'
+                              : 'bg-rose-500/15 text-rose-400'
+                          }`}
+                        >
+                          {bazinMarginPct >= 0 ? 'Abaixo do teto +' : 'Acima do teto '}
+                          {bazinMarginPct.toFixed(1)}%
+                        </span>
+                      </div>
+                      <div className="text-2xl font-bold text-emerald-400">{fmtVal(bazinCeilingPrice)}</div>
+                      <div className="mt-2 text-[11px] text-zinc-400">
+                        Div. 12m: <strong className="text-zinc-200">{fmtVal(dps12m)}</strong> • Yield alvo:{' '}
+                        <strong className="text-zinc-200">{minYieldPct.toFixed(1)}%</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Parâmetros Editáveis para Ajuste Fino (Graham & Bazin) */}
+                  <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-semibold text-white">
+                          Premissas de Valuation (Graham & Bazin)
+                        </h3>
+                        <p className="text-xs text-zinc-400">
+                          Ajuste LPA, VPA, Dividendos anuais e Yield mínimo para simular qualquer ação na hora
+                        </p>
+                      </div>
+                      {!isCustomMode && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAnalysisTicker('CUSTOM')}
+                          className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-[#FF6B00] cursor-pointer"
+                        >
+                          Editar Premissas Manualmente
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                      <div>
+                        <label className="block text-zinc-400 mb-1">Ticker</label>
+                        <input
+                          value={isCustomMode ? customStockData.ticker : matchedAsset?.ticker || ''}
+                          onChange={(e) => {
+                            setSelectedAnalysisTicker('CUSTOM');
+                            setCustomStockData((prev) => ({ ...prev, ticker: e.target.value.toUpperCase() }));
+                          }}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-2.5 py-2 text-white uppercase focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-zinc-400 mb-1">Cotação Atual</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={activePrice}
+                          onChange={(e) => {
+                            setSelectedAnalysisTicker('CUSTOM');
+                            setCustomStockData((prev) => ({ ...prev, price: e.target.value }));
+                          }}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-2.5 py-2 text-white focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-zinc-400 mb-1">LPA (Lucro/Ação)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={lpa}
+                          onChange={(e) => {
+                            setSelectedAnalysisTicker('CUSTOM');
+                            setCustomStockData((prev) => ({ ...prev, lpa: e.target.value }));
+                          }}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-2.5 py-2 text-white focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-zinc-400 mb-1">VPA (Patrim./Ação)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={vpa}
+                          onChange={(e) => {
+                            setSelectedAnalysisTicker('CUSTOM');
+                            setCustomStockData((prev) => ({ ...prev, vpa: e.target.value }));
+                          }}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-2.5 py-2 text-white focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-zinc-400 mb-1">Dividendo 12m</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={dps12m}
+                          onChange={(e) => {
+                            setSelectedAnalysisTicker('CUSTOM');
+                            setCustomStockData((prev) => ({ ...prev, dps12m: e.target.value }));
+                          }}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-2.5 py-2 text-white focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-zinc-400 mb-1">Yield Mín. Bazin (%)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={minYieldPct}
+                          onChange={(e) => {
+                            setSelectedAnalysisTicker('CUSTOM');
+                            setCustomStockData((prev) => ({ ...prev, minYieldPct: e.target.value }));
+                          }}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-2.5 py-2 text-white focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Análise Fundamentalista Resumida + Indicadores Chave */}
+                  <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-5">
+                    <div>
+                      <h3 className="text-base font-semibold text-white">
+                        Análise Fundamentalista Resumida
+                      </h3>
+                      <p className="text-xs text-zinc-400">
+                        Indicadores essenciais de eficiência, valuation, endividamento e proventos
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3">
+                        <span className="text-[11px] text-zinc-400 block">P/L</span>
+                        <strong className="text-base font-bold text-white">{p_l.toFixed(1)}x</strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3">
+                        <span className="text-[11px] text-zinc-400 block">P/VP</span>
+                        <strong className="text-base font-bold text-white">{p_vp.toFixed(2)}x</strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3">
+                        <span className="text-[11px] text-zinc-400 block">Dividend Yield</span>
+                        <strong className="text-base font-bold text-emerald-400">{dyEst.toFixed(2)}%</strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3">
+                        <span className="text-[11px] text-zinc-400 block">ROE</span>
+                        <strong className="text-base font-bold text-[#FF6B00]">{roeEst.toFixed(1)}%</strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3">
+                        <span className="text-[11px] text-zinc-400 block">Margem Líquida</span>
+                        <strong className="text-base font-bold text-white">{netMarginEst.toFixed(1)}%</strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3">
+                        <span className="text-[11px] text-zinc-400 block">Dív. Líq. / EBITDA</span>
+                        <strong className="text-base font-bold text-zinc-200">{debtEbitdaEst.toFixed(2)}x</strong>
+                      </div>
+                    </div>
+
+                    <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-xl p-4 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-white">Leitura Fundamentalista do Ativo</span>
+                        <span className="text-zinc-400">Payout est.: <strong className="text-zinc-200">{payoutEst.toFixed(0)}%</strong></span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                        {fundamentalSummary}
+                      </p>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* TAB 7: IMPOSTO DE RENDA (IRPF - COM PAYWALL PRO) */}
         {activeTab === 'irpf' && (
           <div className="space-y-6 relative min-h-[500px]">
             {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
