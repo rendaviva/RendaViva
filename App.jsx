@@ -75,7 +75,7 @@ const CATEGORY_COLORS = {
 const INITIAL_ASSETS = [
   { id: 1, ticker: 'MXRF11', name: 'Maxi Renda FII', category: 'FIIs', currency: 'BRL', qty: 320, avgPrice: 9.85, currentPrice: 10.12, dailyChangePct: 0.42, lastDiv: 0.10, payDay: 14 },
   { id: 2, ticker: 'HGLG11', name: 'CSHG Logística FII', category: 'FIIs', currency: 'BRL', qty: 25, avgPrice: 158.40, currentPrice: 162.90, dailyChangePct: 0.68, lastDiv: 1.10, payDay: 14 },
-  { id: 3, ticker: 'BBAS3', name: 'Banco do Brasil ON', category: 'Ações BR', currency: 'BRL', qty: 180, avgPrice: 25.10, currentPrice: 28.45, dailyChangePct: 1.15, lastDiv: 0.24, payDay: 21 },
+  { id: 3, ticker: 'BBAS3', name: 'Banco do Brasil ON', category: 'Ações BR', currency: 'BRL', qty: 180, avgPrice: 25.10, currentPrice: 15.66, dailyChangePct: -4.04, lastDiv: 0.14, payDay: 21 },
   { id: 4, ticker: 'AAPL', name: 'Apple Inc.', category: 'Stocks', currency: 'USD', qty: 10, avgPrice: 185.00, currentPrice: 228.50, dailyChangePct: 0.85, lastDiv: 0.25, payDay: 15 },
   { id: 5, ticker: 'O', name: 'Realty Income Corp', category: 'REITs', currency: 'USD', qty: 22, avgPrice: 54.20, currentPrice: 58.10, dailyChangePct: -0.24, lastDiv: 0.263, payDay: 15 },
   { id: 6, ticker: 'SCHD', name: 'Schwab US Dividend Equity', category: 'ETF Exterior', currency: 'USD', qty: 18, avgPrice: 76.50, currentPrice: 83.40, dailyChangePct: 0.51, lastDiv: 0.25, payDay: 25 },
@@ -642,19 +642,19 @@ export default function App() {
     },
     BBAS3: {
       name: 'Banco do Brasil ON',
-      price: 28.45,
-      lpa: 5.85,
-      vpa: 30.90,
-      dps12m: 2.75,
-      roe: 20.6,
-      netMargin: 19.5,
-      dy: 9.67,
-      p_l: 4.86,
-      p_vp: 0.92,
+      price: 15.66,
+      lpa: 2.18,
+      vpa: 31.63,
+      dps12m: 1.45,
+      roe: 14.2,
+      netMargin: 16.5,
+      dy: 9.26,
+      p_l: 7.18,
+      p_vp: 0.50,
       netDebtEbitda: 0.0,
       payout: 45.0,
       summary:
-        'Rentabilidade elevada (ROE acima de 20%), forte atuação no agronegócio e carteira de crédito diversificada, negociando abaixo do valor patrimonial com pagamentos frequentes via JCP e dividendos.'
+        'Atuação relevante no crédito rural e varejo bancário, negociando com desconto sobre o patrimônio líquido (P/VP baixo) e sensível a provisões do agronegócio e cenário de juros.'
     },
     ITUB4: {
       name: 'Itaú Unibanco PN',
@@ -1128,7 +1128,7 @@ export default function App() {
     }));
   };
 
-  // Atualizar cotações reais da B3 + variação diária + índices via Brapi API
+  // Atualizar cotações reais da B3 + variação diária + índices via Brapi API (com fallback Yahoo Finance)
   const syncB3Quotes = async () => {
     const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'FiAgro' || a.category === 'Ações BR');
     setIsSyncingQuotes(true);
@@ -1140,19 +1140,54 @@ export default function App() {
       const updatedMap = {};
 
       for (const asset of brAssets) {
-        const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}${tokenParam}`);
-        if (res.ok) {
-          const data = await res.json();
-          const quote = data?.results?.[0];
-          if (quote && typeof quote.regularMarketPrice === 'number') {
-            updatedMap[asset.ticker] = {
-              price: quote.regularMarketPrice,
-              changePct: typeof quote.regularMarketChangePercent === 'number'
-                ? Number(quote.regularMarketChangePercent.toFixed(2))
-                : asset.dailyChangePct,
-              name: quote.shortName || quote.longName || asset.name
-            };
-            updatedCount++;
+        let gotQuote = false;
+        try {
+          const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}${tokenParam}`);
+          if (res.ok) {
+            const data = await res.json();
+            const quote = data?.results?.[0];
+            if (quote && typeof quote.regularMarketPrice === 'number' && quote.regularMarketPrice > 0) {
+              updatedMap[asset.ticker] = {
+                price: Number(quote.regularMarketPrice.toFixed(2)),
+                changePct: typeof quote.regularMarketChangePercent === 'number'
+                  ? Number(quote.regularMarketChangePercent.toFixed(2))
+                  : asset.dailyChangePct,
+                name: quote.shortName || quote.longName || asset.name
+              };
+              updatedCount++;
+              gotQuote = true;
+            }
+          }
+        } catch {
+          // tenta fallback abaixo
+        }
+
+        if (!gotQuote) {
+          try {
+            const sym = `${encodeURIComponent(asset.ticker)}.SA`;
+            const yahooUrl = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=1d&_=${Date.now()}`);
+            const proxyRes = await fetch(`https://api.allorigins.win/get?url=${yahooUrl}`);
+            if (proxyRes.ok) {
+              const wrapper = await proxyRes.json();
+              const parsed = JSON.parse(wrapper.contents);
+              const meta = parsed?.chart?.result?.[0]?.meta;
+              const price = meta?.regularMarketPrice;
+              const prevClose = meta?.chartPreviousClose || meta?.previousClose;
+              if (typeof price === 'number' && price > 0) {
+                const pct =
+                  typeof prevClose === 'number' && prevClose > 0
+                    ? Number((((price - prevClose) / prevClose) * 100).toFixed(2))
+                    : asset.dailyChangePct;
+                updatedMap[asset.ticker] = {
+                  price: Number(price.toFixed(2)),
+                  changePct: pct,
+                  name: meta?.shortName || asset.name
+                };
+                updatedCount++;
+              }
+            }
+          } catch {
+            // mantém cotação atual se indisponível
           }
         }
       }
@@ -3998,9 +4033,43 @@ export default function App() {
                   <label className="block text-xs text-zinc-400 mb-1">Ticker / Sigla *</label>
                   <input
                     required
-                    placeholder={isFixedSelectedInModal ? 'Ex: CDB INTER' : 'Ex: XPML11 / AAPL / BTC'}
+                    placeholder={isFixedSelectedInModal ? 'Ex: CDB INTER' : 'Ex: BBAS3 / XPML11 / AAPL'}
                     value={newAsset.ticker}
                     onChange={(e) => setNewAsset({ ...newAsset, ticker: e.target.value })}
+                    onBlur={async () => {
+                      const clean = String(newAsset.ticker || '').trim().toUpperCase();
+                      if (!clean || isFixedSelectedInModal) return;
+                      if (STOCK_CATALOG_BR[clean]) {
+                        setNewAsset((prev) => ({
+                          ...prev,
+                          name: prev.name || STOCK_CATALOG_BR[clean].name,
+                          currentPrice: prev.currentPrice || String(STOCK_CATALOG_BR[clean].price),
+                          avgPrice: prev.avgPrice || String(STOCK_CATALOG_BR[clean].price)
+                        }));
+                      }
+                      try {
+                        const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
+                        const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(clean)}${tokenParam}`);
+                        if (res.ok) {
+                          const data = await res.json();
+                          const q = data?.results?.[0];
+                          if (q && typeof q.regularMarketPrice === 'number' && q.regularMarketPrice > 0) {
+                            const liveP = Number(q.regularMarketPrice.toFixed(2));
+                            setNewAsset((prev) => ({
+                              ...prev,
+                              name: q.shortName || q.longName || prev.name,
+                              currentPrice: String(liveP),
+                              avgPrice: prev.avgPrice || String(liveP),
+                              dailyChangePct: typeof q.regularMarketChangePercent === 'number'
+                                ? String(Number(q.regularMarketChangePercent.toFixed(2)))
+                                : prev.dailyChangePct
+                            }));
+                          }
+                        }
+                      } catch {
+                        // ignora se sem conexão
+                      }
+                    }}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
