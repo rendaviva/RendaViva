@@ -33,7 +33,8 @@ import {
   Target,
   Award,
   Edit3,
-  ChevronDown
+  ChevronDown,
+  Bitcoin
 } from 'lucide-react';
 
 const ASSET_CATEGORIES = [
@@ -491,6 +492,14 @@ export default function App() {
     const saved = localStorage.getItem('rendaviva_ibov_pct');
     return saved ? parseFloat(saved) : 0.64;
   });
+  const [btcPriceUSD, setBtcPriceUSD] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_btc_usd');
+    return saved ? parseFloat(saved) : 94500;
+  });
+  const [btcChangePct, setBtcChangePct] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_btc_pct');
+    return saved ? parseFloat(saved) : 1.92;
+  });
 
   const [brapiToken, setBrapiToken] = useState(() => localStorage.getItem('rendaviva_brapi_token') || '');
   const [showTokenModal, setShowTokenModal] = useState(false);
@@ -571,9 +580,18 @@ export default function App() {
     localStorage.setItem('rendaviva_ibov_pct', String(ibovChangePct));
   }, [ibovChangePct]);
 
+  useEffect(() => {
+    localStorage.setItem('rendaviva_btc_usd', String(btcPriceUSD));
+  }, [btcPriceUSD]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_btc_pct', String(btcChangePct));
+  }, [btcChangePct]);
+
   const fetchMarketHeaderIndicators = async (silent = true) => {
     let usdOk = false;
     let ibovOk = false;
+    let btcOk = false;
 
     try {
       const usdRes = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL');
@@ -643,14 +661,52 @@ export default function App() {
       }
     }
 
-    if (!silent && (usdOk || ibovOk)) {
-      setSyncMessage('Dólar (USD) e IBOV atualizados automaticamente!');
+    try {
+      const btcRes = await fetch('https://economia.awesomeapi.com.br/json/last/BTC-USD');
+      if (btcRes.ok) {
+        const btcData = await btcRes.json();
+        const bid = parseFloat(btcData?.BTCUSD?.bid);
+        const pct = parseFloat(btcData?.BTCUSD?.pctChange);
+        if (!isNaN(bid) && bid > 0) {
+          setBtcPriceUSD(bid);
+          btcOk = true;
+          setAssets((prev) =>
+            prev.map((a) =>
+              a.ticker === 'BTC'
+                ? {
+                    ...a,
+                    currentPrice: bid,
+                    dailyChangePct: !isNaN(pct) ? Number(pct.toFixed(2)) : a.dailyChangePct
+                  }
+                : a
+            )
+          );
+        }
+        if (!isNaN(pct)) {
+          const fixedPct = Number(pct.toFixed(2));
+          setBtcChangePct(fixedPct);
+          setBenchmarks((prev) =>
+            prev.map((b) => (b.id === 'btc' ? { ...b, changePct: fixedPct } : b))
+          );
+          btcOk = true;
+        }
+      }
+    } catch {
+      // mantém valor salvo se indisponível
+    }
+
+    if (!silent && (usdOk || ibovOk || btcOk)) {
+      setSyncMessage('Dólar (USD), IBOV e Bitcoin (BTC) atualizados em tempo real!');
       setTimeout(() => setSyncMessage(''), 4000);
     }
   };
 
   useEffect(() => {
     fetchMarketHeaderIndicators(true);
+    const interval = setInterval(() => {
+      fetchMarketHeaderIndicators(true);
+    }, 30000);
+    return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1251,7 +1307,7 @@ export default function App() {
               <button
                 onClick={() => fetchMarketHeaderIndicators(false)}
                 className="flex items-center gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
-                title="Ibovespa (clique para atualizar USD e IBOV)"
+                title="Ibovespa (clique para atualizar cotações agora)"
               >
                 <Activity className="w-3.5 h-3.5 text-emerald-400" />
                 <span className="text-[11px] text-zinc-400">IBOV:</span>
@@ -1265,6 +1321,26 @@ export default function App() {
                 >
                   {ibovChangePct >= 0 ? '+' : ''}
                   {ibovChangePct.toFixed(2)}%
+                </span>
+              </button>
+
+              <button
+                onClick={() => fetchMarketHeaderIndicators(false)}
+                className="flex items-center gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
+                title="Bitcoin em tempo real (atualiza automaticamente a cada 30s ou ao clicar)"
+              >
+                <Bitcoin className="w-3.5 h-3.5 text-amber-400" />
+                <span className="text-[11px] text-zinc-400">BTC:</span>
+                <span className="text-xs font-bold text-white">
+                  ${Math.round(btcPriceUSD).toLocaleString('en-US')}
+                </span>
+                <span
+                  className={`text-[10px] font-semibold ${
+                    btcChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {btcChangePct >= 0 ? '+' : ''}
+                  {btcChangePct.toFixed(2)}%
                 </span>
               </button>
             </div>
