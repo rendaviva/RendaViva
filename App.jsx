@@ -536,7 +536,15 @@ export default function App() {
     const saved = localStorage.getItem('rendaviva_dividends');
     if (!saved) return INITIAL_DIVIDENDS;
     const parsed = JSON.parse(saved);
-    return parsed.map((d) => (d.category === 'ETFs' ? { ...d, category: 'ETF Exterior' } : d));
+    const seen = new Set();
+    return parsed
+      .map((d) => (d.category === 'ETFs' ? { ...d, category: 'ETF Exterior' } : d))
+      .filter((d) => {
+        const key = `${d.ticker}|${d.date}|${Number(d.amount).toFixed(2)}|${d.status}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
   });
 
   const [categoryFilter, setCategoryFilter] = useState('Todos');
@@ -1342,23 +1350,35 @@ export default function App() {
   const generateMonthlyDividends = () => {
     const today = new Date();
     const ym = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-    const generated = assets
-      .filter((a) => a.lastDiv > 0)
-      .map((a, idx) => ({
-        id: Date.now() + idx,
-        ticker: a.ticker,
-        category: a.category,
-        currency: a.currency,
-        date: `${ym}-${String(a.payDay).padStart(2, '0')}`,
-        amount: Number((a.qty * a.lastDiv).toFixed(2)),
-        status: 'Provisionado',
-        type: FIXED_INCOME_CATEGORIES.includes(a.category)
-          ? 'Juros Renda Fixa'
-          : (a.category === 'FIIs' || a.category === 'FiAgro')
-          ? 'Rendimento'
-          : 'Dividendo'
-      }));
-    setDividends((prev) => [...generated, ...prev]);
+    setDividends((prev) => {
+      const existingKeys = new Set(prev.map((d) => `${d.ticker}|${d.date}`));
+      const generated = assets
+        .filter((a) => a.lastDiv > 0)
+        .map((a, idx) => ({
+          id: Date.now() + idx,
+          ticker: a.ticker,
+          category: a.category,
+          currency: a.currency,
+          date: `${ym}-${String(a.payDay).padStart(2, '0')}`,
+          amount: Number((a.qty * a.lastDiv).toFixed(2)),
+          status: 'Provisionado',
+          type: FIXED_INCOME_CATEGORIES.includes(a.category)
+            ? 'Juros Renda Fixa'
+            : (a.category === 'FIIs' || a.category === 'FiAgro')
+            ? 'Rendimento'
+            : 'Dividendo'
+        }))
+        .filter((item) => !existingKeys.has(`${item.ticker}|${item.date}`));
+
+      if (generated.length === 0) {
+        setSyncMessage('Os proventos deste mês já estão lançados!');
+        setTimeout(() => setSyncMessage(''), 4000);
+        return prev;
+      }
+      setSyncMessage(`${generated.length} provento(s) do mês gerado(s) com sucesso!`);
+      setTimeout(() => setSyncMessage(''), 4000);
+      return [...generated, ...prev];
+    });
   };
 
   const exportCSV = () => {
@@ -1956,9 +1976,16 @@ export default function App() {
                       </div>
 
                       {(() => {
+                        const seenUpcoming = new Set();
                         const upcomingList = dividends
                           .filter((d) => d.status === 'Provisionado')
-                          .sort((a, b) => a.date.localeCompare(b.date));
+                          .sort((a, b) => a.date.localeCompare(b.date))
+                          .filter((d) => {
+                            const key = `${d.ticker}|${d.date}|${Number(d.amount).toFixed(2)}`;
+                            if (seenUpcoming.has(key)) return false;
+                            seenUpcoming.add(key);
+                            return true;
+                          });
 
                         if (upcomingList.length === 0) {
                           return (
@@ -1972,27 +1999,27 @@ export default function App() {
                           <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                               <thead>
-                                <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
-                                  <th className="py-2.5 px-3">Ativo</th>
-                                  <th className="py-2.5 px-3">Data</th>
-                                  <th className="py-2.5 px-3 text-right">Valor</th>
-                                  <th className="py-2.5 px-3 text-right">Ação</th>
+                                <tr className="border-b border-zinc-800 text-[10px] sm:text-[11px] uppercase tracking-wider text-zinc-400">
+                                  <th className="py-2.5 px-2 sm:px-3">Ativo</th>
+                                  <th className="py-2.5 px-2 sm:px-3">Data</th>
+                                  <th className="py-2.5 px-2 sm:px-3 text-right">Valor</th>
+                                  <th className="py-2.5 px-2 sm:px-3 text-right">Ação</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-zinc-800/60 text-sm">
+                              <tbody className="divide-y divide-zinc-800/60 text-xs sm:text-sm">
                                 {upcomingList.map((item) => {
                                   const [yyyy, mm, dd] = item.date.split('-');
                                   const brDate = dd && mm && yyyy ? `${dd}/${mm}/${yyyy}` : item.date;
                                   return (
                                     <tr key={item.id} className="hover:bg-zinc-800/30 transition-colors">
-                                      <td className="py-3 px-3">
-                                        <span className="font-bold text-white">{item.ticker}</span>
-                                        <span className="ml-2 text-[11px] text-zinc-400">{item.category}</span>
+                                      <td className="py-2.5 px-2 sm:px-3">
+                                        <span className="font-bold text-white block sm:inline">{item.ticker}</span>
+                                        <span className="sm:ml-2 text-[10px] sm:text-[11px] text-zinc-400 block sm:inline">{item.category}</span>
                                       </td>
-                                      <td className="py-3 px-3 text-xs font-mono text-zinc-300">
+                                      <td className="py-2.5 px-2 sm:px-3 text-[11px] sm:text-xs font-mono text-zinc-300 whitespace-nowrap">
                                         {brDate}
                                       </td>
-                                      <td className="py-3 px-3 text-right font-bold text-[#FF6B00]">
+                                      <td className="py-2.5 px-2 sm:px-3 text-right font-bold text-[#FF6B00] whitespace-nowrap">
                                         {formatCurrency(item.amount, item.currency)}
                                         {item.currency === 'USD' && (
                                           <span className="block text-[10px] font-normal text-zinc-400">
@@ -2000,13 +2027,13 @@ export default function App() {
                                           </span>
                                         )}
                                       </td>
-                                      <td className="py-3 px-3 text-right">
+                                      <td className="py-2.5 px-2 sm:px-3 text-right whitespace-nowrap">
                                         <button
                                           type="button"
                                           onClick={() => toggleDividendStatus(item.id)}
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 text-xs font-semibold transition-colors cursor-pointer"
+                                          className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer"
                                         >
-                                          <CheckCircle2 className="w-3.5 h-3.5" />
+                                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                                           Recebi
                                         </button>
                                       </td>
