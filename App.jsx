@@ -569,6 +569,9 @@ export default function App() {
   });
 
   const [showPatrimonyAllocation, setShowPatrimonyAllocation] = useState(false);
+  const [portfolioCleared, setPortfolioCleared] = useState(() => {
+    return localStorage.getItem('rendaviva_portfolio_cleared') === 'true';
+  });
   const [showUpcomingDividends, setShowUpcomingDividends] = useState(false);
   const [dividendToast, setDividendToast] = useState(null);
   const [notifiedDividendIds, setNotifiedDividendIds] = useState(() => {
@@ -916,6 +919,10 @@ export default function App() {
     localStorage.setItem('rendaviva_goal_aporte', String(goalMonthlyAporte));
   }, [goalMonthlyAporte]);
 
+  useEffect(() => {
+    localStorage.setItem('rendaviva_portfolio_cleared', String(portfolioCleared));
+  }, [portfolioCleared]);
+
   const handleCategoryChangeInModal = (cat) => {
     const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit', 'Bonds'].includes(cat);
     const isFixed = FIXED_INCOME_CATEGORIES.includes(cat);
@@ -1143,6 +1150,13 @@ export default function App() {
 
   // Série completa de 24 meses da Evolução do Patrimônio
   const fullPatrimonyHistory = useMemo(() => {
+    if (portfolioCleared && assets.length === 0) {
+      return ALL_MONTH_LABELS.map((label) => ({
+        month: label,
+        patrimonio: 0,
+        investido: 0
+      }));
+    }
     const endPat = metrics.totalMarketBRL;
     const endInv = metrics.totalInvestedBRL;
     const totalLen = ALL_MONTH_LABELS.length;
@@ -1157,7 +1171,7 @@ export default function App() {
         investido: Number((endInv * invCurve).toFixed(2))
       };
     });
-  }, [metrics.totalMarketBRL, metrics.totalInvestedBRL]);
+  }, [metrics.totalMarketBRL, metrics.totalInvestedBRL, portfolioCleared, assets.length]);
 
   const filteredPatrimonyHistory = useMemo(() => {
     if (patrimonyRange === '6m') return fullPatrimonyHistory.slice(-6);
@@ -1167,8 +1181,19 @@ export default function App() {
 
   // Série completa de 24 meses de Proventos
   const fullDividendsHistory = useMemo(() => {
+    if (portfolioCleared && dividends.length === 0) {
+      return ALL_MONTH_LABELS.map((label) => ({
+        month: label,
+        shortLabel: label.replace('/26', ''),
+        recebido: 0,
+        provisionado: 0
+      }));
+    }
+    const baseHist = portfolioCleared
+      ? ALL_HISTORICAL_DIVIDENDS.map((item) => ({ ...item, recebido: 0, provisionado: 0 }))
+      : ALL_HISTORICAL_DIVIDENDS;
     return [
-      ...ALL_HISTORICAL_DIVIDENDS,
+      ...baseHist,
       { month: 'Nov/26', shortLabel: 'Nov', recebido: Number(metrics.novTotal.toFixed(2)), provisionado: 0 },
       {
         month: 'Dez/26',
@@ -1177,7 +1202,7 @@ export default function App() {
         provisionado: Number(metrics.provisionedCurrentMonth.toFixed(2))
       }
     ];
-  }, [metrics.novTotal, metrics.receivedCurrentMonth, metrics.provisionedCurrentMonth]);
+  }, [metrics.novTotal, metrics.receivedCurrentMonth, metrics.provisionedCurrentMonth, portfolioCleared, dividends.length]);
 
   const filteredDividendsHistory = useMemo(() => {
     if (dividendsRange === '6m') return fullDividendsHistory.slice(-6);
@@ -1401,6 +1426,8 @@ export default function App() {
   };
 
   const resetDemoData = () => {
+    setPortfolioCleared(false);
+    localStorage.setItem('rendaviva_portfolio_cleared', 'false');
     setAssets(INITIAL_ASSETS);
     setDividends(INITIAL_DIVIDENDS);
     setBenchmarks(INITIAL_BENCHMARKS);
@@ -1408,13 +1435,15 @@ export default function App() {
   };
 
   const clearPortfolioData = () => {
+    setPortfolioCleared(true);
     setAssets([]);
     setDividends([]);
     setNotifiedDividendIds([]);
+    localStorage.setItem('rendaviva_portfolio_cleared', 'true');
     localStorage.setItem('rendaviva_assets', JSON.stringify([]));
     localStorage.setItem('rendaviva_dividends', JSON.stringify([]));
     localStorage.setItem('rendaviva_notified_divs', JSON.stringify([]));
-    setSyncMessage('Carteira zerada! Agora você pode adicionar seus ativos do zero.');
+    setSyncMessage('Carteira e gráficos zerados! Agora você pode iniciar do zero.');
     setTimeout(() => setSyncMessage(''), 4500);
   };
 
