@@ -24,13 +24,47 @@ import {
   Key
 } from 'lucide-react';
 
+const ASSET_CATEGORIES = [
+  'FIIs',
+  'Ações BR',
+  'Stocks',
+  'REITs',
+  'ETF Exterior',
+  'Cripto',
+  'Tesouro Direto',
+  'CDB',
+  'LCI / LCA',
+  'Time Deposit'
+];
+
+const FIXED_INCOME_CATEGORIES = ['Tesouro Direto', 'CDB', 'LCI / LCA', 'Time Deposit'];
+
+const CATEGORY_COLORS = {
+  'FIIs': { bg: 'bg-[#FF6B00]', hex: '#FF6B00' },
+  'Ações BR': { bg: 'bg-emerald-500', hex: '#10B981' },
+  'Stocks': { bg: 'bg-blue-500', hex: '#3B82F6' },
+  'REITs': { bg: 'bg-sky-400', hex: '#38BDF8' },
+  'ETF Exterior': { bg: 'bg-amber-400', hex: '#FBBF24' },
+  'ETFs': { bg: 'bg-amber-400', hex: '#FBBF24' },
+  'Cripto': { bg: 'bg-purple-500', hex: '#A855F7' },
+  'Tesouro Direto': { bg: 'bg-teal-400', hex: '#2DD4BF' },
+  'CDB': { bg: 'bg-indigo-400', hex: '#818CF8' },
+  'LCI / LCA': { bg: 'bg-lime-400', hex: '#A3E635' },
+  'Time Deposit': { bg: 'bg-rose-400', hex: '#FB7185' }
+};
+
 const INITIAL_ASSETS = [
   { id: 1, ticker: 'MXRF11', name: 'Maxi Renda FII', category: 'FIIs', currency: 'BRL', qty: 320, avgPrice: 9.85, currentPrice: 10.12, lastDiv: 0.10, payDay: 14 },
   { id: 2, ticker: 'HGLG11', name: 'CSHG Logística FII', category: 'FIIs', currency: 'BRL', qty: 25, avgPrice: 158.40, currentPrice: 162.90, lastDiv: 1.10, payDay: 14 },
   { id: 3, ticker: 'BBAS3', name: 'Banco do Brasil ON', category: 'Ações BR', currency: 'BRL', qty: 180, avgPrice: 25.10, currentPrice: 28.45, lastDiv: 0.24, payDay: 21 },
-  { id: 4, ticker: 'TAEE11', name: 'Taesa Unit', category: 'Ações BR', currency: 'BRL', qty: 110, avgPrice: 33.80, currentPrice: 35.20, lastDiv: 0.29, payDay: 28 },
+  { id: 4, ticker: 'AAPL', name: 'Apple Inc.', category: 'Stocks', currency: 'USD', qty: 10, avgPrice: 185.00, currentPrice: 228.50, lastDiv: 0.25, payDay: 15 },
   { id: 5, ticker: 'O', name: 'Realty Income Corp', category: 'REITs', currency: 'USD', qty: 22, avgPrice: 54.20, currentPrice: 58.10, lastDiv: 0.263, payDay: 15 },
-  { id: 6, ticker: 'SCHD', name: 'Schwab US Dividend Equity', category: 'ETFs', currency: 'USD', qty: 18, avgPrice: 76.50, currentPrice: 83.40, lastDiv: 0.25, payDay: 25 },
+  { id: 6, ticker: 'SCHD', name: 'Schwab US Dividend Equity', category: 'ETF Exterior', currency: 'USD', qty: 18, avgPrice: 76.50, currentPrice: 83.40, lastDiv: 0.25, payDay: 25 },
+  { id: 7, ticker: 'BTC', name: 'Bitcoin', category: 'Cripto', currency: 'USD', qty: 0.04, avgPrice: 62000.00, currentPrice: 94500.00, lastDiv: 0, payDay: 1 },
+  { id: 8, ticker: 'TESOURO SELIC', name: 'Tesouro Selic 2029', category: 'Tesouro Direto', currency: 'BRL', qty: 1, avgPrice: 5000.00, currentPrice: 5420.00, lastDiv: 45.00, payDay: 1 },
+  { id: 9, ticker: 'CDB 110% CDI', name: 'CDB Liquidez Diária', category: 'CDB', currency: 'BRL', qty: 1, avgPrice: 3000.00, currentPrice: 3210.00, lastDiv: 28.50, payDay: 1 },
+  { id: 10, ticker: 'LCA BANCO', name: 'LCA Isenta IR 94% CDI', category: 'LCI / LCA', currency: 'BRL', qty: 1, avgPrice: 4000.00, currentPrice: 4280.00, lastDiv: 34.00, payDay: 1 },
+  { id: 11, ticker: 'TIME DEPOSIT', name: 'Time Deposit USD 5.1% a.a.', category: 'Time Deposit', currency: 'USD', qty: 1, avgPrice: 1000.00, currentPrice: 1042.00, lastDiv: 4.25, payDay: 1 },
 ];
 
 const INITIAL_DIVIDENDS = [
@@ -38,8 +72,8 @@ const INITIAL_DIVIDENDS = [
   { id: 102, ticker: 'HGLG11', category: 'FIIs', currency: 'BRL', date: '2026-11-14', amount: 27.50, status: 'Recebido', type: 'Rendimento' },
   { id: 103, ticker: 'O', category: 'REITs', currency: 'USD', date: '2026-11-15', amount: 5.79, status: 'Recebido', type: 'Dividendo' },
   { id: 104, ticker: 'BBAS3', category: 'Ações BR', currency: 'BRL', date: '2026-11-21', amount: 43.20, status: 'Recebido', type: 'JCP' },
-  { id: 105, ticker: 'SCHD', category: 'ETFs', currency: 'USD', date: '2026-11-25', amount: 4.50, status: 'Recebido', type: 'Dividendo' },
-  { id: 106, ticker: 'TAEE11', category: 'Ações BR', currency: 'BRL', date: '2026-11-28', amount: 31.90, status: 'Recebido', type: 'Dividendo' },
+  { id: 105, ticker: 'SCHD', category: 'ETF Exterior', currency: 'USD', date: '2026-11-25', amount: 4.50, status: 'Recebido', type: 'Dividendo' },
+  { id: 106, ticker: 'CDB 110% CDI', category: 'CDB', currency: 'BRL', date: '2026-11-30', amount: 28.50, status: 'Recebido', type: 'Juros Renda Fixa' },
   { id: 107, ticker: 'MXRF11', category: 'FIIs', currency: 'BRL', date: '2026-12-14', amount: 32.00, status: 'Provisionado', type: 'Rendimento' },
   { id: 108, ticker: 'HGLG11', category: 'FIIs', currency: 'BRL', date: '2026-12-14', amount: 27.50, status: 'Provisionado', type: 'Rendimento' },
   { id: 109, ticker: 'O', category: 'REITs', currency: 'USD', date: '2026-12-15', amount: 5.79, status: 'Provisionado', type: 'Dividendo' },
@@ -47,16 +81,16 @@ const INITIAL_DIVIDENDS = [
 ];
 
 const HISTORICAL_MONTHS = [
-  { month: 'Jan', recebido: 112.40, provisionado: 0 },
-  { month: 'Fev', recebido: 124.80, provisionado: 0 },
-  { month: 'Mar', recebido: 148.20, provisionado: 0 },
-  { month: 'Abr', recebido: 131.50, provisionado: 0 },
-  { month: 'Mai', recebido: 139.90, provisionado: 0 },
-  { month: 'Jun', recebido: 168.40, provisionado: 0 },
-  { month: 'Jul', recebido: 152.10, provisionado: 0 },
-  { month: 'Ago', recebido: 161.30, provisionado: 0 },
-  { month: 'Set', recebido: 184.70, provisionado: 0 },
-  { month: 'Out', recebido: 176.20, provisionado: 0 },
+  { month: 'Jan', recebido: 182.40, provisionado: 0 },
+  { month: 'Fev', recebido: 194.80, provisionado: 0 },
+  { month: 'Mar', recebido: 218.20, provisionado: 0 },
+  { month: 'Abr', recebido: 201.50, provisionado: 0 },
+  { month: 'Mai', recebido: 209.90, provisionado: 0 },
+  { month: 'Jun', recebido: 238.40, provisionado: 0 },
+  { month: 'Jul', recebido: 222.10, provisionado: 0 },
+  { month: 'Ago', recebido: 231.30, provisionado: 0 },
+  { month: 'Set', recebido: 254.70, provisionado: 0 },
+  { month: 'Out', recebido: 246.20, provisionado: 0 },
 ];
 
 function RendaVivaLogo() {
@@ -87,6 +121,81 @@ function RendaVivaLogo() {
   );
 }
 
+function AllocationPieChart({ entries, totalBRL, formatBRL }) {
+  const [hoveredCat, setHoveredCat] = useState(null);
+
+  const slices = useMemo(() => {
+    if (totalBRL <= 0) return [];
+    let cumulativePct = 0;
+    return entries
+      .filter(([, val]) => val > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat, val]) => {
+        const pct = (val / totalBRL) * 100;
+        const startPct = cumulativePct;
+        cumulativePct += pct;
+        const colorHex = CATEGORY_COLORS[cat]?.hex || '#FF6B00';
+        return { cat, val, pct, startPct, colorHex };
+      });
+  }, [entries, totalBRL]);
+
+  const radius = 56;
+  const circumference = 2 * Math.PI * radius;
+  const activeSlice = slices.find((s) => s.cat === hoveredCat) || slices[0];
+
+  if (slices.length === 0) return null;
+
+  return (
+    <div className="flex flex-col items-center mb-5">
+      <div className="relative w-44 h-44 flex items-center justify-center">
+        <svg className="w-full h-full -rotate-90" viewBox="0 0 144 144">
+          <circle
+            cx="72"
+            cy="72"
+            r={radius}
+            fill="transparent"
+            stroke="#27272A"
+            strokeWidth="18"
+          />
+          {slices.map((slice) => {
+            const dashLength = (slice.pct / 100) * circumference;
+            const dashOffset = -((slice.startPct / 100) * circumference);
+            const isHovered = hoveredCat === slice.cat;
+            return (
+              <circle
+                key={slice.cat}
+                cx="72"
+                cy="72"
+                r={radius}
+                fill="transparent"
+                stroke={slice.colorHex}
+                strokeWidth={isHovered ? '22' : '18'}
+                strokeDasharray={`${Math.max(0, dashLength - 1.5)} ${circumference}`}
+                strokeDashoffset={dashOffset}
+                className="transition-all duration-200 cursor-pointer"
+                onMouseEnter={() => setHoveredCat(slice.cat)}
+                onMouseLeave={() => setHoveredCat(null)}
+                onClick={() => setHoveredCat(slice.cat)}
+              />
+            );
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none">
+          <span className="text-[10px] font-medium text-zinc-400 truncate max-w-[96px]">
+            {activeSlice?.cat}
+          </span>
+          <span className="text-base font-bold text-white">
+            {activeSlice ? `${activeSlice.pct.toFixed(1)}%` : '0%'}
+          </span>
+          <span className="text-[10px] text-zinc-400 truncate max-w-[96px]">
+            {activeSlice ? formatBRL(activeSlice.val) : ''}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
   const [usdRate, setUsdRate] = useState(() => {
@@ -107,12 +216,16 @@ export default function App() {
 
   const [assets, setAssets] = useState(() => {
     const saved = localStorage.getItem('rendaviva_assets');
-    return saved ? JSON.parse(saved) : INITIAL_ASSETS;
+    if (!saved) return INITIAL_ASSETS;
+    const parsed = JSON.parse(saved);
+    return parsed.map((a) => (a.category === 'ETFs' ? { ...a, category: 'ETF Exterior' } : a));
   });
 
   const [dividends, setDividends] = useState(() => {
     const saved = localStorage.getItem('rendaviva_dividends');
-    return saved ? JSON.parse(saved) : INITIAL_DIVIDENDS;
+    if (!saved) return INITIAL_DIVIDENDS;
+    const parsed = JSON.parse(saved);
+    return parsed.map((d) => (d.category === 'ETFs' ? { ...d, category: 'ETF Exterior' } : d));
   });
 
   const [categoryFilter, setCategoryFilter] = useState('Todos');
@@ -123,7 +236,6 @@ export default function App() {
   const [copiedId, setCopiedId] = useState(null);
   const fileInputRef = useRef(null);
 
-  // Form novo ativo
   const [newAsset, setNewAsset] = useState({
     ticker: '',
     name: '',
@@ -136,7 +248,6 @@ export default function App() {
     payDay: '15'
   });
 
-  // Simulador Bola de Neve
   const [selectedSimTicker, setSelectedSimTicker] = useState('MXRF11');
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [yearsSim, setYearsSim] = useState(10);
@@ -161,11 +272,22 @@ export default function App() {
     localStorage.setItem('rendaviva_brapi_token', brapiToken);
   }, [brapiToken]);
 
-  // Atualizar cotações reais da B3 via Brapi API
+  const handleCategoryChangeInModal = (cat) => {
+    const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit'].includes(cat);
+    const isFixed = FIXED_INCOME_CATEGORIES.includes(cat);
+    setNewAsset((prev) => ({
+      ...prev,
+      category: cat,
+      currency: isUSD ? 'USD' : 'BRL',
+      qty: isFixed && !prev.qty ? '1' : prev.qty
+    }));
+  };
+
+  // Atualizar cotações reais da B3 via Brapi API (apenas FIIs e Ações BR)
   const syncB3Quotes = async () => {
-    const brAssets = assets.filter((a) => a.currency === 'BRL');
+    const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'Ações BR');
     if (brAssets.length === 0) {
-      setSyncMessage('Nenhum ativo em BRL para atualizar.');
+      setSyncMessage('Nenhuma Ação BR ou FII para atualizar.');
       setTimeout(() => setSyncMessage(''), 4000);
       return;
     }
@@ -212,7 +334,7 @@ export default function App() {
     }
   };
 
-  // Backup JSON (Exportar & Importar)
+  // Backup JSON
   const exportBackupJSON = () => {
     const payload = {
       app: 'RendaViva',
@@ -302,11 +424,11 @@ export default function App() {
 
     // Consolidação Imposto de Renda
     const irExemptBRL = dividends
-      .filter((d) => d.currency === 'BRL' && d.type !== 'JCP' && d.status === 'Recebido')
+      .filter((d) => d.currency === 'BRL' && (d.category === 'FIIs' || d.category === 'Ações BR' || d.category === 'LCI / LCA') && d.type !== 'JCP' && d.status === 'Recebido')
       .reduce((acc, d) => acc + d.amount, 0);
 
-    const irJcpBRL = dividends
-      .filter((d) => d.currency === 'BRL' && d.type === 'JCP' && d.status === 'Recebido')
+    const irExclusiveBRL = dividends
+      .filter((d) => d.currency === 'BRL' && (d.type === 'JCP' || d.category === 'CDB' || d.category === 'Tesouro Direto') && d.status === 'Recebido')
       .reduce((acc, d) => acc + d.amount, 0);
 
     const irForeignBRL = dividends
@@ -328,7 +450,7 @@ export default function App() {
       provisionedCurrentMonth,
       novTotal,
       irExemptBRL,
-      irJcpBRL,
+      irExclusiveBRL,
       irForeignBRL
     };
   }, [assets, dividends, usdRate]);
@@ -388,6 +510,13 @@ export default function App() {
     setAssets((prev) =>
       prev.map((a) => {
         if (a.id !== aporteAsset.id) return a;
+        if (FIXED_INCOME_CATEGORIES.includes(a.category)) {
+          return {
+            ...a,
+            avgPrice: Number((a.avgPrice + q * p).toFixed(2)),
+            currentPrice: Number((a.currentPrice + q * p).toFixed(2))
+          };
+        }
         const totalOld = a.qty * a.avgPrice;
         const totalNew = q * p;
         const newQty = a.qty + q;
@@ -395,7 +524,7 @@ export default function App() {
         return {
           ...a,
           qty: newQty,
-          avgPrice: Number(newAvg.toFixed(2)),
+          avgPrice: Number(newAvg.toFixed(4)),
           currentPrice: p
         };
       })
@@ -426,7 +555,11 @@ export default function App() {
         date: `${ym}-${String(a.payDay).padStart(2, '0')}`,
         amount: Number((a.qty * a.lastDiv).toFixed(2)),
         status: 'Provisionado',
-        type: a.category === 'FIIs' ? 'Rendimento' : 'Dividendo'
+        type: FIXED_INCOME_CATEGORIES.includes(a.category)
+          ? 'Juros Renda Fixa'
+          : a.category === 'FIIs'
+          ? 'Rendimento'
+          : 'Dividendo'
       }));
     setDividends((prev) => [...generated, ...prev]);
   };
@@ -486,7 +619,7 @@ export default function App() {
       }
       points.push({
         year: `Ano ${y}`,
-        shares: Math.floor(shares),
+        shares: Number(shares.toFixed(shares < 10 ? 4 : 0)),
         monthlyIncome: shares * simAsset.lastDiv,
         patrimony: shares * simAsset.currentPrice,
         yieldRate: monthlyYieldRate
@@ -504,10 +637,36 @@ export default function App() {
       currency: curr
     });
 
+  const getIRGroupLabel = (cat) => {
+    switch (cat) {
+      case 'FIIs':
+        return 'Grupo 07 - Código 03 (FII)';
+      case 'Ações BR':
+        return 'Grupo 03 - Código 01 (Ações)';
+      case 'Stocks':
+        return 'Grupo 03 - Código 01 (Stocks Exterior)';
+      case 'REITs':
+      case 'ETF Exterior':
+        return 'Grupo 07 - Código 09 (Fundos/ETFs Exterior)';
+      case 'Cripto':
+        return 'Grupo 08 - Código 01/02 (Criptoativos)';
+      case 'Tesouro Direto':
+      case 'CDB':
+        return 'Grupo 04 - Código 02 (Títulos Públicos e Privados)';
+      case 'LCI / LCA':
+        return 'Grupo 04 - Código 03 (LCI / LCA Isentos)';
+      case 'Time Deposit':
+        return 'Grupo 04 - Código 02 (Aplicação Exterior)';
+      default:
+        return 'Grupo 04 - Código 99 (Outros Bens)';
+    }
+  };
+
   const goalProgress = monthlyGoal > 0 ? Math.min(100, (metrics.projectedMonthlyBRL / monthlyGoal) * 100) : 0;
+  const isFixedSelectedInModal = FIXED_INCOME_CATEGORIES.includes(newAsset.category);
 
   return (
-    <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white pb-12">
+    <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-[#0F1115]/95 backdrop-blur-md border-b border-zinc-800/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -572,7 +731,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Navigation Bar (Otimizada para Celular e Desktop) */}
+        {/* Navigation Bar */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3">
           <nav className="flex items-center gap-1.5 bg-[#161920] p-1 rounded-xl border border-zinc-800/80 overflow-x-auto no-scrollbar">
             {[
@@ -603,9 +762,9 @@ export default function App() {
         </div>
       </header>
 
-      {/* Banner de feedback de sincronização */}
+      {/* Banner de feedback */}
       {syncMessage && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4">
           <div className="bg-[#161920] border border-[#FF6B00]/40 text-zinc-100 text-xs px-4 py-2.5 rounded-xl flex items-center justify-between">
             <span>{syncMessage}</span>
             <button onClick={() => setSyncMessage('')} className="text-zinc-400 hover:text-white">
@@ -615,7 +774,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-1">
         {/* TAB 1: VISÃO GERAL */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
@@ -721,9 +880,9 @@ export default function App() {
               </div>
             </div>
 
-            {/* Gráfico de Proventos + Alocação */}
+            {/* Gráfico de Proventos + Alocação com Gráfico de Pizza */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
+              <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
                   <div>
                     <h2 className="text-base font-semibold text-white">Evolução de Proventos (12 Meses)</h2>
@@ -739,10 +898,10 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="h-64 flex items-end justify-between gap-1.5 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                <div className="h-72 flex items-end justify-between gap-1.5 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
                   {chartData.map((item) => {
-                    const recH = (item.recebido / maxChartVal) * 180;
-                    const provH = (item.provisionado / maxChartVal) * 180;
+                    const recH = (item.recebido / maxChartVal) * 210;
+                    const provH = (item.provisionado / maxChartVal) * 210;
                     const total = item.recebido + item.provisionado;
                     return (
                       <div key={item.month} className="flex-1 flex flex-col items-center group relative">
@@ -772,33 +931,41 @@ export default function App() {
 
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between space-y-6">
                 <div>
-                  <h2 className="text-base font-semibold text-white mb-1">Alocação por Classe</h2>
-                  <p className="text-xs text-zinc-400 mb-4">Distribuição do patrimônio total</p>
+                  <h2 className="text-base font-semibold text-white mb-0.5">Alocação por Classe</h2>
+                  <p className="text-xs text-zinc-400 mb-4">Toque ou passe o dedo no gráfico para detalhar</p>
 
-                  <div className="space-y-3.5">
-                    {Object.entries(metrics.byCategory).map(([cat, val]) => {
-                      const pct = metrics.totalMarketBRL > 0 ? (val / metrics.totalMarketBRL) * 100 : 0;
-                      const colors = {
-                        'FIIs': 'bg-[#FF6B00]',
-                        'Ações BR': 'bg-emerald-500',
-                        'REITs': 'bg-sky-500',
-                        'ETFs': 'bg-amber-400'
-                      };
-                      return (
-                        <div key={cat}>
-                          <div className="flex justify-between text-xs mb-1">
-                            <span className="font-medium text-zinc-200">{cat}</span>
-                            <span className="text-zinc-400">{pct.toFixed(1)}% ({formatBRL(val)})</span>
+                  {/* Gráfico de Pizza Interativo */}
+                  <AllocationPieChart
+                    entries={Object.entries(metrics.byCategory)}
+                    totalBRL={metrics.totalMarketBRL}
+                    formatBRL={formatBRL}
+                  />
+
+                  {/* Barras detalhadas */}
+                  <div className="space-y-3">
+                    {Object.entries(metrics.byCategory)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([cat, val]) => {
+                        const pct = metrics.totalMarketBRL > 0 ? (val / metrics.totalMarketBRL) * 100 : 0;
+                        const barClass = CATEGORY_COLORS[cat]?.bg || 'bg-[#FF6B00]';
+                        return (
+                          <div key={cat}>
+                            <div className="flex justify-between text-xs mb-1">
+                              <span className="font-medium text-zinc-200 flex items-center gap-1.5">
+                                <span className={`w-2 h-2 rounded-full ${barClass}`} />
+                                {cat}
+                              </span>
+                              <span className="text-zinc-400">{pct.toFixed(1)}% ({formatBRL(val)})</span>
+                            </div>
+                            <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                              <div
+                                style={{ width: `${pct}%` }}
+                                className={`h-full rounded-full ${barClass}`}
+                              />
+                            </div>
                           </div>
-                          <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
-                            <div
-                              style={{ width: `${pct}%` }}
-                              className={`h-full rounded-full ${colors[cat] || 'bg-[#FF6B00]'}`}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
                   </div>
                 </div>
 
@@ -828,9 +995,9 @@ export default function App() {
         {activeTab === 'portfolio' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <Filter className="w-4 h-4 text-zinc-400 mr-1" />
-                {['Todos', 'FIIs', 'Ações BR', 'REITs', 'ETFs'].map((cat) => (
+                {['Todos', ...ASSET_CATEGORIES].map((cat) => (
                   <button
                     key={cat}
                     onClick={() => setCategoryFilter(cat)}
@@ -871,8 +1038,8 @@ export default function App() {
                       <th className="py-3.5 px-4">Ativo</th>
                       <th className="py-3.5 px-4">Classe</th>
                       <th className="py-3.5 px-4 text-right">Qtd</th>
-                      <th className="py-3.5 px-4 text-right">Preço Médio</th>
-                      <th className="py-3.5 px-4 text-right">Cotação</th>
+                      <th className="py-3.5 px-4 text-right">Preço / Aplicado</th>
+                      <th className="py-3.5 px-4 text-right">Valor Atual</th>
                       <th className="py-3.5 px-4 text-right">Saldo Total</th>
                       <th className="py-3.5 px-4 text-right">YoC (Anual)</th>
                       <th className="py-3.5 px-4 text-right">Renda/Mês</th>
@@ -884,7 +1051,7 @@ export default function App() {
                       const total = asset.qty * asset.currentPrice;
                       const yoc = asset.avgPrice > 0 ? ((asset.lastDiv * 12) / asset.avgPrice) * 100 : 0;
                       const monthly = asset.qty * asset.lastDiv;
-                      const gain = ((asset.currentPrice - asset.avgPrice) / asset.avgPrice) * 100;
+                      const gain = asset.avgPrice > 0 ? ((asset.currentPrice - asset.avgPrice) / asset.avgPrice) * 100 : 0;
 
                       return (
                         <tr key={asset.id} className="hover:bg-zinc-800/30 transition-colors">
@@ -893,7 +1060,7 @@ export default function App() {
                             <div className="text-xs text-zinc-400">{asset.name}</div>
                           </td>
                           <td className="py-3.5 px-4">
-                            <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-800 text-zinc-300">
+                            <span className="px-2.5 py-1 rounded-md text-xs font-medium bg-zinc-800 text-zinc-300 whitespace-nowrap">
                               {asset.category}
                             </span>
                           </td>
@@ -921,9 +1088,10 @@ export default function App() {
                               <button
                                 onClick={() => {
                                   setAporteAsset(asset);
-                                  setAportePrice(String(asset.currentPrice));
+                                  setAporteQty(FIXED_INCOME_CATEGORIES.includes(asset.category) ? '1' : '');
+                                  setAportePrice(FIXED_INCOME_CATEGORIES.includes(asset.category) ? '' : String(asset.currentPrice));
                                 }}
-                                className="px-2.5 py-1 rounded-lg bg-[#FF6B00]/15 text-[#FF6B00] hover:bg-[#FF6B00] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+                                className="px-2.5 py-1 rounded-lg bg-[#FF6B00]/15 text-[#FF6B00] hover:bg-[#FF6B00] hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                               >
                                 + Aporte
                               </button>
@@ -1028,7 +1196,7 @@ export default function App() {
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-white">Efeito Bola de Neve</h2>
-                <p className="text-xs text-zinc-400">Simule o reinvestimento automático de dividendos</p>
+                <p className="text-xs text-zinc-400">Simule o reinvestimento automático de rendimentos</p>
               </div>
 
               <div>
@@ -1040,7 +1208,7 @@ export default function App() {
                 >
                   {assets.map((a) => (
                     <option key={a.id} value={a.ticker}>
-                      {a.ticker} — {a.name} ({formatCurrency(a.lastDiv, a.currency)}/mês)
+                      {a.ticker} — {a.category} ({formatCurrency(a.lastDiv, a.currency)}/mês)
                     </option>
                   ))}
                 </select>
@@ -1079,30 +1247,38 @@ export default function App() {
                   Número Mágico ({simAsset.ticker})
                 </div>
                 <div className="text-2xl font-bold text-white">
-                  {magicNumber} <span className="text-sm font-normal text-zinc-300">cotas/ações</span>
+                  {magicNumber} <span className="text-sm font-normal text-zinc-300">cotas/unidades</span>
                 </div>
                 <p className="text-xs text-zinc-300 mt-1.5">
-                  Com <strong>{magicNumber}</strong> unidades ({formatCurrency(magicInvestment, simAsset.currency)}), os proventos mensais compram <strong>1 nova cota sozinhos</strong> todo mês.
+                  {magicNumber > 0 ? (
+                    <>
+                      Com <strong>{magicNumber}</strong> unidades ({formatCurrency(magicInvestment, simAsset.currency)}), os rendimentos mensais compram <strong>1 nova unidade sozinhos</strong> todo mês.
+                    </>
+                  ) : (
+                    <>Cadastre um rendimento mensal para este ativo para calcular o Número Mágico.</>
+                  )}
                 </p>
-                <div className="mt-3">
-                  <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
-                    <span>Seu progresso atual ({simAsset.qty} cotas)</span>
-                    <span>{magicNumber > 0 ? Math.min(100, (simAsset.qty / magicNumber) * 100).toFixed(0) : 0}%</span>
+                {magicNumber > 0 && (
+                  <div className="mt-3">
+                    <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
+                      <span>Seu progresso atual ({simAsset.qty})</span>
+                      <span>{Math.min(100, (simAsset.qty / magicNumber) * 100).toFixed(0)}%</span>
+                    </div>
+                    <div className="w-full h-2 bg-zinc-900 rounded-full overflow-hidden">
+                      <div
+                        style={{ width: `${Math.min(100, (simAsset.qty / magicNumber) * 100)}%` }}
+                        className="h-full bg-[#FF6B00]"
+                      />
+                    </div>
                   </div>
-                  <div className="w-full h-2 bg-zinc-900 rounded-full overflow-hidden">
-                    <div
-                      style={{ width: `${magicNumber > 0 ? Math.min(100, (simAsset.qty / magicNumber) * 100) : 0}%` }}
-                      className="h-full bg-[#FF6B00]"
-                    />
-                  </div>
-                </div>
+                )}
               </div>
             </div>
 
             <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
               <h3 className="text-base font-semibold text-white mb-1">Projeção de Crescimento Composto</h3>
               <p className="text-xs text-zinc-400 mb-4">
-                Considerando cotação constante de {formatCurrency(simAsset.currentPrice, simAsset.currency)} e provento mensal de {formatCurrency(simAsset.lastDiv, simAsset.currency)}
+                Considerando valor unitário de {formatCurrency(simAsset.currentPrice, simAsset.currency)} e rendimento mensal de {formatCurrency(simAsset.lastDiv, simAsset.currency)}
               </p>
 
               <div className="overflow-x-auto">
@@ -1110,7 +1286,7 @@ export default function App() {
                   <thead>
                     <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
                       <th className="py-3 px-3">Período</th>
-                      <th className="py-3 px-3 text-right">Cotas Acumuladas</th>
+                      <th className="py-3 px-3 text-right">Unidades Acumuladas</th>
                       <th className="py-3 px-3 text-right">Patrimônio no Ativo</th>
                       <th className="py-3 px-3 text-right">Renda Mensal Gerada</th>
                     </tr>
@@ -1145,33 +1321,31 @@ export default function App() {
         {/* TAB 5: IMPOSTO DE RENDA (IRPF) */}
         {activeTab === 'irpf' && (
           <div className="space-y-6">
-            {/* Resumo Anual de Rendimentos */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-                <span className="text-xs text-zinc-400 block mb-1">RENDIMENTOS ISENTOS (DIVIDENDOS / FIIs)</span>
+                <span className="text-xs text-zinc-400 block mb-1">RENDIMENTOS ISENTOS (DIVIDENDOS / FIIs / LCI-LCA)</span>
                 <span className="text-2xl font-bold text-emerald-400">{formatBRL(metrics.irExemptBRL)}</span>
                 <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Rendimentos Isentos e Não Tributáveis</span>
               </div>
 
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-                <span className="text-xs text-zinc-400 block mb-1">TRIBUTAÇÃO EXCLUSIVA (JCP RECEBIDO)</span>
-                <span className="text-2xl font-bold text-[#FF6B00]">{formatBRL(metrics.irJcpBRL)}</span>
+                <span className="text-xs text-zinc-400 block mb-1">TRIBUTAÇÃO EXCLUSIVA (JCP / CDB / TESOURO)</span>
+                <span className="text-2xl font-bold text-[#FF6B00]">{formatBRL(metrics.irExclusiveBRL)}</span>
                 <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Rendimentos Sujeitos à Tributação Exclusiva</span>
               </div>
 
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-                <span className="text-xs text-zinc-400 block mb-1">DIVIDENDOS NO EXTERIOR (USD → BRL)</span>
+                <span className="text-xs text-zinc-400 block mb-1">RENDIMENTOS NO EXTERIOR (USD → BRL)</span>
                 <span className="text-2xl font-bold text-sky-400">{formatBRL(metrics.irForeignBRL)}</span>
                 <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Bens e Direitos / Rendimentos no Exterior</span>
               </div>
             </div>
 
-            {/* Bens e Direitos — Posição em 31/12 */}
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl overflow-hidden">
               <div className="p-5 border-b border-zinc-800">
                 <h2 className="text-base font-semibold text-white">Bens e Direitos — Posição Consolidada (31/12)</h2>
                 <p className="text-xs text-zinc-400">
-                  Valores calculados pelo Custo de Aquisição (Quantidade × Preço Médio) para declaração no IRPF
+                  Valores calculados pelo Custo de Aquisição para declaração no IRPF
                 </p>
               </div>
 
@@ -1181,7 +1355,7 @@ export default function App() {
                     <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
                       <th className="py-3.5 px-4">Ativo</th>
                       <th className="py-3.5 px-4 text-right">Qtd</th>
-                      <th className="py-3.5 px-4 text-right">Preço Médio</th>
+                      <th className="py-3.5 px-4 text-right">Custo Unitário</th>
                       <th className="py-3.5 px-4 text-right">Custo Total (Situação 31/12)</th>
                       <th className="py-3.5 px-4">Discriminação Sugerida</th>
                     </tr>
@@ -1189,8 +1363,8 @@ export default function App() {
                   <tbody className="divide-y divide-zinc-800/60 text-sm">
                     {assets.map((asset) => {
                       const costTotal = asset.qty * asset.avgPrice;
-                      const groupCode = asset.category === 'FIIs' ? 'Grupo 07 - Código 03 (FII)' : 'Grupo 03 - Código 01 (Ações)';
-                      const descText = `${asset.qty} ${asset.category === 'FIIs' ? 'cotas' : 'ações'} de ${asset.ticker} (${asset.name}), adquiridas ao preço médio de ${formatCurrency(asset.avgPrice, asset.currency)}. Custo total: ${formatCurrency(costTotal, asset.currency)}.`;
+                      const groupCode = getIRGroupLabel(asset.category);
+                      const descText = `${asset.qty} unidade(s) de ${asset.ticker} - ${asset.name} (${asset.category}), custo de aquisição total de ${formatCurrency(costTotal, asset.currency)}.`;
 
                       return (
                         <tr key={asset.id} className="hover:bg-zinc-800/30">
@@ -1227,6 +1401,24 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* RODAPÉ OFICIAL */}
+      <footer className="border-t border-zinc-800/80 bg-[#0B0D10] py-6 px-4 mt-10">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-400">
+          <span>RendaViva — Gestão Inteligente de Patrimônio e Dividendos</span>
+          <span className="text-zinc-300 font-medium">
+            Desenvolvido por <strong className="text-white">Marcel Mello</strong>{' '}
+            <a
+              href="https://instagram.com/dentistaeinvestidor"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#FF6B00] hover:underline font-semibold"
+            >
+              @dentistaeinvestidor
+            </a>
+          </span>
+        </div>
+      </footer>
 
       {/* MODAL: TOKEN BRAPI */}
       {showTokenModal && (
@@ -1273,35 +1465,36 @@ export default function App() {
             <form onSubmit={handleAddAsset} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Ticker *</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Classe do Ativo</label>
+                  <select
+                    value={newAsset.category}
+                    onChange={(e) => handleCategoryChangeInModal(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    {ASSET_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Ticker / Sigla *</label>
                   <input
                     required
-                    placeholder="Ex: XPML11"
+                    placeholder={isFixedSelectedInModal ? 'Ex: CDB INTER' : 'Ex: XPML11 / AAPL / BTC'}
                     value={newAsset.ticker}
                     onChange={(e) => setNewAsset({ ...newAsset, ticker: e.target.value })}
                     className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Classe</label>
-                  <select
-                    value={newAsset.category}
-                    onChange={(e) => setNewAsset({ ...newAsset, category: e.target.value })}
-                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                  >
-                    <option value="FIIs">FIIs</option>
-                    <option value="Ações BR">Ações BR</option>
-                    <option value="REITs">REITs</option>
-                    <option value="ETFs">ETFs</option>
-                  </select>
-                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Nome do Ativo</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Nome / Instituição</label>
                   <input
-                    placeholder="Ex: XP Malls"
+                    placeholder={isFixedSelectedInModal ? 'Ex: CDB 115% CDI' : 'Ex: XP Malls / Apple'}
                     value={newAsset.name}
                     onChange={(e) => setNewAsset({ ...newAsset, name: e.target.value })}
                     className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
@@ -1322,7 +1515,9 @@ export default function App() {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Quantidade *</label>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Qtd (1 = Total) *' : 'Quantidade *'}
+                  </label>
                   <input
                     required
                     type="number"
@@ -1333,7 +1528,9 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Preço Médio *</label>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Valor Aplicado *' : 'Preço Médio *'}
+                  </label>
                   <input
                     required
                     type="number"
@@ -1344,7 +1541,9 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Cotação Atual</label>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Saldo Atual' : 'Cotação Atual'}
+                  </label>
                   <input
                     type="number"
                     step="any"
@@ -1357,11 +1556,13 @@ export default function App() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Último Provento/Cota</label>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Rendimento Mensal Est.' : 'Provento/Cota (Mês)'}
+                  </label>
                   <input
                     type="number"
                     step="any"
-                    placeholder="0.10"
+                    placeholder="0.00"
                     value={newAsset.lastDiv}
                     onChange={(e) => setNewAsset({ ...newAsset, lastDiv: e.target.value })}
                     className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
@@ -1412,13 +1613,15 @@ export default function App() {
             </div>
 
             <p className="text-xs text-zinc-400">
-              Posição atual: <strong className="text-zinc-200">{aporteAsset.qty}</strong> cotas a preço médio de{' '}
+              Posição atual: <strong className="text-zinc-200">{aporteAsset.qty}</strong> unid. a custo médio de{' '}
               <strong className="text-zinc-200">{formatCurrency(aporteAsset.avgPrice, aporteAsset.currency)}</strong>.
             </p>
 
             <form onSubmit={handleConfirmAporte} className="space-y-3">
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Quantidade Comprada</label>
+                <label className="block text-xs text-zinc-400 mb-1">
+                  {FIXED_INCOME_CATEGORIES.includes(aporteAsset.category) ? 'Multiplicador (1 = Valor Direto)' : 'Quantidade Comprada'}
+                </label>
                 <input
                   required
                   type="number"
@@ -1430,7 +1633,11 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-zinc-400 mb-1">Preço Pago ({aporteAsset.currency})</label>
+                <label className="block text-xs text-zinc-400 mb-1">
+                  {FIXED_INCOME_CATEGORIES.includes(aporteAsset.category)
+                    ? `Valor Aportado (${aporteAsset.currency})`
+                    : `Preço Pago (${aporteAsset.currency})`}
+                </label>
                 <input
                   required
                   type="number"
