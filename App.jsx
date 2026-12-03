@@ -500,6 +500,15 @@ export default function App() {
     const saved = localStorage.getItem('rendaviva_btc_pct');
     return saved ? parseFloat(saved) : 1.92;
   });
+  const [btcLiveConnected, setBtcLiveConnected] = useState(false);
+  const [sp500Points, setSp500Points] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_sp500_pts');
+    return saved ? parseFloat(saved) : 6050;
+  });
+  const [sp500ChangePct, setSp500ChangePct] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_sp500_pct');
+    return saved ? parseFloat(saved) : 0.52;
+  });
 
   const [brapiToken, setBrapiToken] = useState(() => localStorage.getItem('rendaviva_brapi_token') || '');
   const [showTokenModal, setShowTokenModal] = useState(false);
@@ -588,10 +597,19 @@ export default function App() {
     localStorage.setItem('rendaviva_btc_pct', String(btcChangePct));
   }, [btcChangePct]);
 
+  useEffect(() => {
+    localStorage.setItem('rendaviva_sp500_pts', String(sp500Points));
+  }, [sp500Points]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_sp500_pct', String(sp500ChangePct));
+  }, [sp500ChangePct]);
+
   const fetchMarketHeaderIndicators = async (silent = true) => {
     let usdOk = false;
     let ibovOk = false;
     let btcOk = false;
+    let sp500Ok = false;
 
     try {
       const usdRes = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL');
@@ -636,7 +654,7 @@ export default function App() {
 
     if (!ibovOk) {
       try {
-        const yahooUrl = encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?interval=1d&range=2d');
+        const yahooUrl = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?interval=1m&range=1d&_=${Date.now()}`);
         const proxyRes = await fetch(`https://api.allorigins.win/get?url=${yahooUrl}`);
         if (proxyRes.ok) {
           const wrapper = await proxyRes.json();
@@ -661,51 +679,196 @@ export default function App() {
       }
     }
 
+    // BTC via Binance REST (rápido e em tempo real) + fallback AwesomeAPI
     try {
-      const btcRes = await fetch('https://economia.awesomeapi.com.br/json/last/BTC-USD');
-      if (btcRes.ok) {
-        const btcData = await btcRes.json();
-        const bid = parseFloat(btcData?.BTCUSD?.bid);
-        const pct = parseFloat(btcData?.BTCUSD?.pctChange);
-        if (!isNaN(bid) && bid > 0) {
-          setBtcPriceUSD(bid);
+      const binanceRes = await fetch('https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT');
+      if (binanceRes.ok) {
+        const bData = await binanceRes.json();
+        const lastPrice = parseFloat(bData?.lastPrice);
+        const pct = parseFloat(bData?.priceChangePercent);
+        if (!isNaN(lastPrice) && lastPrice > 0) {
+          setBtcPriceUSD(lastPrice);
           btcOk = true;
+          const fixedPct = !isNaN(pct) ? Number(pct.toFixed(2)) : btcChangePct;
+          if (!isNaN(pct)) {
+            setBtcChangePct(fixedPct);
+            setBenchmarks((prev) =>
+              prev.map((b) => (b.id === 'btc' ? { ...b, changePct: fixedPct } : b))
+            );
+          }
           setAssets((prev) =>
             prev.map((a) =>
               a.ticker === 'BTC'
-                ? {
-                    ...a,
-                    currentPrice: bid,
-                    dailyChangePct: !isNaN(pct) ? Number(pct.toFixed(2)) : a.dailyChangePct
-                  }
+                ? { ...a, currentPrice: lastPrice, dailyChangePct: fixedPct }
                 : a
             )
           );
         }
-        if (!isNaN(pct)) {
-          const fixedPct = Number(pct.toFixed(2));
-          setBtcChangePct(fixedPct);
-          setBenchmarks((prev) =>
-            prev.map((b) => (b.id === 'btc' ? { ...b, changePct: fixedPct } : b))
-          );
-          btcOk = true;
+      }
+    } catch {
+      // fallback abaixo
+    }
+
+    if (!btcOk) {
+      try {
+        const btcRes = await fetch('https://economia.awesomeapi.com.br/json/last/BTC-USD');
+        if (btcRes.ok) {
+          const btcData = await btcRes.json();
+          const bid = parseFloat(btcData?.BTCUSD?.bid);
+          const pct = parseFloat(btcData?.BTCUSD?.pctChange);
+          if (!isNaN(bid) && bid > 0) {
+            setBtcPriceUSD(bid);
+            btcOk = true;
+            const fixedPct = !isNaN(pct) ? Number(pct.toFixed(2)) : btcChangePct;
+            if (!isNaN(pct)) {
+              setBtcChangePct(fixedPct);
+              setBenchmarks((prev) =>
+                prev.map((b) => (b.id === 'btc' ? { ...b, changePct: fixedPct } : b))
+              );
+            }
+            setAssets((prev) =>
+              prev.map((a) =>
+                a.ticker === 'BTC'
+                  ? { ...a, currentPrice: bid, dailyChangePct: fixedPct }
+                  : a
+              )
+            );
+          }
+        }
+      } catch {
+        // mantém valor salvo se indisponível
+      }
+    }
+
+    // S&P 500 (^GSPC) em tempo real via Yahoo Finance (intraday 1m) + fallback Brapi
+    try {
+      const spUrl = encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1m&range=1d&_=${Date.now()}`);
+      const spProxyRes = await fetch(`https://api.allorigins.win/get?url=${spUrl}`);
+      if (spProxyRes.ok) {
+        const wrapper = await spProxyRes.json();
+        const parsed = JSON.parse(wrapper.contents);
+        const meta = parsed?.chart?.result?.[0]?.meta;
+        const price = meta?.regularMarketPrice;
+        const prevClose = meta?.chartPreviousClose || meta?.previousClose;
+        if (typeof price === 'number' && price > 0) {
+          setSp500Points(Number(price.toFixed(2)));
+          sp500Ok = true;
+          if (typeof prevClose === 'number' && prevClose > 0) {
+            const pct = Number((((price - prevClose) / prevClose) * 100).toFixed(2));
+            setSp500ChangePct(pct);
+            setBenchmarks((prev) =>
+              prev.map((b) => (b.id === 'sp500' ? { ...b, changePct: pct } : b))
+            );
+          }
         }
       }
     } catch {
-      // mantém valor salvo se indisponível
+      // fallback Brapi abaixo
     }
 
-    if (!silent && (usdOk || ibovOk || btcOk)) {
-      setSyncMessage('Dólar (USD), IBOV e Bitcoin (BTC) atualizados em tempo real!');
+    if (!sp500Ok) {
+      try {
+        const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
+        const spBrapi = await fetch(`https://brapi.dev/api/quote/%5EGSPC${tokenParam}`);
+        if (spBrapi.ok) {
+          const spData = await spBrapi.json();
+          const q = spData?.results?.[0];
+          if (q && typeof q.regularMarketPrice === 'number') {
+            setSp500Points(Number(q.regularMarketPrice.toFixed(2)));
+            sp500Ok = true;
+          }
+          if (q && typeof q.regularMarketChangePercent === 'number') {
+            const pct = Number(q.regularMarketChangePercent.toFixed(2));
+            setSp500ChangePct(pct);
+            setBenchmarks((prev) =>
+              prev.map((b) => (b.id === 'sp500' ? { ...b, changePct: pct } : b))
+            );
+            sp500Ok = true;
+          }
+        }
+      } catch {
+        // mantém valor atual se indisponível
+      }
+    }
+
+    if (!silent && (usdOk || ibovOk || btcOk || sp500Ok)) {
+      setSyncMessage('USD, IBOV, Bitcoin (BTC) e S&P 500 atualizados em tempo real!');
       setTimeout(() => setSyncMessage(''), 4000);
     }
   };
 
+  // Stream em tempo real (tick-a-tick) do Bitcoin via Binance WebSocket
+  useEffect(() => {
+    let ws = null;
+    let reconnectTimer = null;
+    let isMounted = true;
+
+    const connectBtcStream = () => {
+      try {
+        ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@ticker');
+        ws.onopen = () => {
+          if (isMounted) setBtcLiveConnected(true);
+        };
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
+          try {
+            const data = JSON.parse(event.data);
+            const livePrice = parseFloat(data?.c);
+            const livePct = parseFloat(data?.P);
+            if (!isNaN(livePrice) && livePrice > 0) {
+              setBtcPriceUSD(livePrice);
+              const fixedPct = !isNaN(livePct) ? Number(livePct.toFixed(2)) : null;
+              if (fixedPct !== null) {
+                setBtcChangePct(fixedPct);
+                setBenchmarks((prev) =>
+                  prev.map((b) => (b.id === 'btc' ? { ...b, changePct: fixedPct } : b))
+                );
+              }
+              setAssets((prev) =>
+                prev.map((a) =>
+                  a.ticker === 'BTC'
+                    ? {
+                        ...a,
+                        currentPrice: livePrice,
+                        dailyChangePct: fixedPct !== null ? fixedPct : a.dailyChangePct
+                      }
+                    : a
+                )
+              );
+            }
+          } catch {
+            // ignora pacote malformado
+          }
+        };
+        ws.onclose = () => {
+          if (isMounted) {
+            setBtcLiveConnected(false);
+            reconnectTimer = setTimeout(connectBtcStream, 5000);
+          }
+        };
+        ws.onerror = () => {
+          if (ws) ws.close();
+        };
+      } catch {
+        if (isMounted) setBtcLiveConnected(false);
+      }
+    };
+
+    connectBtcStream();
+
+    return () => {
+      isMounted = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (ws) ws.close();
+    };
+  }, []);
+
+  // Atualização contínua dos índices (S&P 500, IBOV, USD) a cada 10 segundos
   useEffect(() => {
     fetchMarketHeaderIndicators(true);
     const interval = setInterval(() => {
       fetchMarketHeaderIndicators(true);
-    }, 30000);
+    }, 10000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1327,20 +1490,46 @@ export default function App() {
               <button
                 onClick={() => fetchMarketHeaderIndicators(false)}
                 className="flex items-center gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
-                title="Bitcoin em tempo real (atualiza automaticamente a cada 30s ou ao clicar)"
+                title={btcLiveConnected ? 'Bitcoin ao vivo (stream tick-a-tick ativo)' : 'Bitcoin em tempo real (clique para atualizar)'}
               >
+                <span className="relative flex h-2 w-2">
+                  {btcLiveConnected && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  )}
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${btcLiveConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
+                </span>
                 <Bitcoin className="w-3.5 h-3.5 text-amber-400" />
                 <span className="text-[11px] text-zinc-400">BTC:</span>
-                <span className="text-xs font-bold text-white">
-                  ${Math.round(btcPriceUSD).toLocaleString('en-US')}
+                <span className="text-xs font-bold text-white tabular-nums">
+                  ${btcPriceUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
                 <span
-                  className={`text-[10px] font-semibold ${
+                  className={`text-[10px] font-semibold tabular-nums ${
                     btcChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                   }`}
                 >
                   {btcChangePct >= 0 ? '+' : ''}
                   {btcChangePct.toFixed(2)}%
+                </span>
+              </button>
+
+              <button
+                onClick={() => fetchMarketHeaderIndicators(false)}
+                className="flex items-center gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
+                title="S&P 500 em tempo real (atualiza automaticamente a cada 10s ou ao clicar)"
+              >
+                <TrendingUp className="w-3.5 h-3.5 text-sky-400" />
+                <span className="text-[11px] text-zinc-400">S&P 500:</span>
+                <span className="text-xs font-bold text-white tabular-nums">
+                  {sp500Points.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+                <span
+                  className={`text-[10px] font-semibold tabular-nums ${
+                    sp500ChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {sp500ChangePct >= 0 ? '+' : ''}
+                  {sp500ChangePct.toFixed(2)}%
                 </span>
               </button>
             </div>
