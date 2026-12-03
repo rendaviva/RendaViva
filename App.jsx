@@ -1446,93 +1446,107 @@ export default function App() {
               className="hidden"
             />
 
-            {/* Cotação Automática USD + IBOV + BTC + S&P 500 (sempre lado a lado) */}
-            <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar max-w-full">
-              <button
-                onClick={() => fetchMarketHeaderIndicators(false)}
-                className="flex items-center gap-1 bg-[#161920] hover:bg-zinc-900 px-2 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                title="Cotação automática USD/BRL (clique para atualizar)"
-              >
-                <DollarSign className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
-                <span className="text-[11px] text-zinc-400">USD:</span>
-                <span className="text-xs font-bold text-white tabular-nums">
-                  R$ {usdRate.toFixed(2).replace('.', ',')}
-                </span>
-                <span
-                  className={`text-[10px] font-semibold tabular-nums ${
-                    usdChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
+            {/* Cotações em 2 linhas: Linha 1 (USD + IBOV) e Linha 2 (BTC + S&P 500) */}
+            <div className="flex flex-col gap-1.5">
+              {/* Linha 1: USD + IBOV lado a lado */}
+              <div className="flex items-center gap-1.5 flex-nowrap">
+                <button
+                  onClick={() => fetchMarketHeaderIndicators(false)}
+                  className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Cotação automática USD/BRL (clique para atualizar)"
                 >
-                  {usdChangePct >= 0 ? '+' : ''}
-                  {usdChangePct.toFixed(2)}%
-                </span>
-              </button>
+                  <div className="flex items-center gap-1">
+                    <DollarSign className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
+                    <span className="text-[11px] text-zinc-400">USD:</span>
+                    <span className="text-xs font-bold text-white tabular-nums">
+                      R$ {usdRate.toFixed(2).replace('.', ',')}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-semibold tabular-nums ${
+                      usdChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {usdChangePct >= 0 ? '+' : ''}
+                    {usdChangePct.toFixed(2)}%
+                  </span>
+                </button>
 
-              <button
-                onClick={() => fetchMarketHeaderIndicators(false)}
-                className="flex items-center gap-1 bg-[#161920] hover:bg-zinc-900 px-2 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                title="Ibovespa (clique para atualizar cotações agora)"
-              >
-                <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="text-[11px] text-zinc-400">IBOV:</span>
-                <span className="text-xs font-bold text-white tabular-nums">
-                  {ibovPoints.toLocaleString('pt-BR')}
-                </span>
-                <span
-                  className={`text-[10px] font-semibold tabular-nums ${
-                    ibovChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
+                <button
+                  onClick={() => fetchMarketHeaderIndicators(false)}
+                  className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
+                  title="Ibovespa (clique para atualizar cotações agora)"
                 >
-                  {ibovChangePct >= 0 ? '+' : ''}
-                  {ibovChangePct.toFixed(2)}%
-                </span>
-              </button>
+                  <div className="flex items-center gap-1">
+                    <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="text-[11px] text-zinc-400">IBOV:</span>
+                    <span className="text-xs font-bold text-white tabular-nums">
+                      {ibovPoints.toLocaleString('pt-BR')}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-semibold tabular-nums ${
+                      ibovChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {ibovChangePct >= 0 ? '+' : ''}
+                    {ibovChangePct.toFixed(2)}%
+                  </span>
+                </button>
+              </div>
 
-              <button
-                onClick={() => fetchMarketHeaderIndicators(false)}
-                className="flex items-center gap-1 bg-[#161920] hover:bg-zinc-900 px-2 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                title={btcLiveConnected ? 'Bitcoin ao vivo (stream tick-a-tick ativo)' : 'Bitcoin em tempo real (clique para atualizar)'}
-              >
-                <span className="relative flex h-2 w-2 shrink-0">
-                  {btcLiveConnected && (
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  )}
-                  <span className={`relative inline-flex rounded-full h-2 w-2 ${btcLiveConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
-                </span>
-                <Bitcoin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="text-[11px] text-zinc-400">BTC:</span>
-                <span className="text-xs font-bold text-white tabular-nums">
-                  ${btcPriceUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                <span
-                  className={`text-[10px] font-semibold tabular-nums ${
-                    btcChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
+              {/* Linha 2: BTC + S&P 500 lado a lado */}
+              <div className="flex items-center gap-1.5 flex-nowrap">
+                <button
+                  onClick={() => fetchMarketHeaderIndicators(false)}
+                  className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
+                  title={btcLiveConnected ? 'Bitcoin ao vivo (stream tick-a-tick ativo)' : 'Bitcoin em tempo real (clique para atualizar)'}
                 >
-                  {btcChangePct >= 0 ? '+' : ''}
-                  {btcChangePct.toFixed(2)}%
-                </span>
-              </button>
+                  <div className="flex items-center gap-1">
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      {btcLiveConnected && (
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      )}
+                      <span className={`relative inline-flex rounded-full h-2 w-2 ${btcLiveConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
+                    </span>
+                    <Bitcoin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="text-[11px] text-zinc-400">BTC:</span>
+                    <span className="text-xs font-bold text-white tabular-nums">
+                      ${btcPriceUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-semibold tabular-nums ${
+                      btcChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {btcChangePct >= 0 ? '+' : ''}
+                    {btcChangePct.toFixed(2)}%
+                  </span>
+                </button>
 
-              <button
-                onClick={() => fetchMarketHeaderIndicators(false)}
-                className="flex items-center gap-1 bg-[#161920] hover:bg-zinc-900 px-2 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                title="S&P 500 em tempo real (atualiza automaticamente a cada 10s ou ao clicar)"
-              >
-                <TrendingUp className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span className="text-[11px] text-zinc-400">S&P 500:</span>
-                <span className="text-xs font-bold text-white tabular-nums">
-                  {sp500Points.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                <span
-                  className={`text-[10px] font-semibold tabular-nums ${
-                    sp500ChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
+                <button
+                  onClick={() => fetchMarketHeaderIndicators(false)}
+                  className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
+                  title="S&P 500 em tempo real (atualiza automaticamente a cada 10s ou ao clicar)"
                 >
-                  {sp500ChangePct >= 0 ? '+' : ''}
-                  {sp500ChangePct.toFixed(2)}%
-                </span>
-              </button>
+                  <div className="flex items-center gap-1">
+                    <TrendingUp className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span className="text-[11px] text-zinc-400">S&P 500:</span>
+                    <span className="text-xs font-bold text-white tabular-nums">
+                      {sp500Points.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-semibold tabular-nums ${
+                      sp500ChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {sp500ChangePct >= 0 ? '+' : ''}
+                    {sp500ChangePct.toFixed(2)}%
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
