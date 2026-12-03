@@ -468,6 +468,10 @@ export default function App() {
     const saved = localStorage.getItem('rendaviva_goal_aporte');
     return saved ? parseFloat(saved) : 1000;
   });
+  const [goalMonthlyAporteInput, setGoalMonthlyAporteInput] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_goal_aporte');
+    return saved ? String(parseFloat(saved)) : '1000';
+  });
 
   const [usdRate, setUsdRate] = useState(() => {
     const saved = localStorage.getItem('rendaviva_usd');
@@ -705,7 +709,10 @@ export default function App() {
         if (typeof parsed.usdRate === 'number') setUsdRate(parsed.usdRate);
         if (typeof parsed.incomeGoal === 'number') setIncomeGoal(parsed.incomeGoal);
         if (typeof parsed.patrimonyGoal === 'number') setPatrimonyGoal(parsed.patrimonyGoal);
-        if (typeof parsed.goalMonthlyAporte === 'number') setGoalMonthlyAporte(parsed.goalMonthlyAporte);
+        if (typeof parsed.goalMonthlyAporte === 'number') {
+          setGoalMonthlyAporte(parsed.goalMonthlyAporte);
+          setGoalMonthlyAporteInput(String(parsed.goalMonthlyAporte));
+        }
         setSyncMessage('Backup restaurado com sucesso!');
         setTimeout(() => setSyncMessage(''), 4000);
       } catch {
@@ -1836,12 +1843,23 @@ export default function App() {
               <div className="flex items-center gap-2 bg-zinc-900/90 border border-zinc-800 rounded-xl px-3.5 py-2">
                 <span className="text-xs text-zinc-400">Aporte Mensal Planejado (R$):</span>
                 <input
-                  type="number"
-                  min="0"
-                  step="50"
-                  value={goalMonthlyAporte}
-                  onChange={(e) => setGoalMonthlyAporte(Math.max(0, Number(e.target.value)))}
-                  className="w-24 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-[#FF6B00]"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={goalMonthlyAporteInput}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/[^0-9.,]/g, '');
+                    setGoalMonthlyAporteInput(raw);
+                    const parsed = parseFloat(raw.replace(',', '.'));
+                    setGoalMonthlyAporte(!isNaN(parsed) && parsed >= 0 ? parsed : 0);
+                  }}
+                  onBlur={() => {
+                    const parsed = parseFloat(String(goalMonthlyAporteInput).replace(',', '.'));
+                    const finalVal = !isNaN(parsed) && parsed >= 0 ? parsed : 0;
+                    setGoalMonthlyAporte(finalVal);
+                    setGoalMonthlyAporteInput(String(finalVal));
+                  }}
+                  className="w-28 bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-1 text-xs font-bold text-white focus:outline-none focus:border-[#FF6B00]"
                 />
               </div>
             </div>
