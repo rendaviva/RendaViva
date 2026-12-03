@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   TrendingUp,
   Wallet,
@@ -6,6 +6,7 @@ import {
   PieChart,
   Plus,
   Download,
+  Upload,
   RefreshCw,
   DollarSign,
   CheckCircle2,
@@ -15,7 +16,12 @@ import {
   ArrowUpRight,
   Calculator,
   Filter,
-  X
+  X,
+  FileText,
+  Target,
+  Copy,
+  Check,
+  Key
 } from 'lucide-react';
 
 const INITIAL_ASSETS = [
@@ -56,7 +62,7 @@ const HISTORICAL_MONTHS = [
 function RendaVivaLogo() {
   return (
     <div className="flex items-center gap-3">
-      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF6B00] to-[#FF944D] p-[1px] shadow-lg shadow-[#FF6B00]/20">
+      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF6B00] to-[#FF944D] p-[1px] shadow-lg shadow-[#FF6B00]/20 shrink-0">
         <div className="w-full h-full bg-[#161920] rounded-[11px] flex items-center justify-center">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M4 18H20" stroke="#3F4654" strokeWidth="2" strokeLinecap="round" />
@@ -88,6 +94,17 @@ export default function App() {
     return saved ? parseFloat(saved) : 5.75;
   });
 
+  const [monthlyGoal, setMonthlyGoal] = useState(() => {
+    const saved = localStorage.getItem('rendaviva_goal');
+    return saved ? parseFloat(saved) : 1000;
+  });
+  const [editingGoal, setEditingGoal] = useState(false);
+
+  const [brapiToken, setBrapiToken] = useState(() => localStorage.getItem('rendaviva_brapi_token') || '');
+  const [showTokenModal, setShowTokenModal] = useState(false);
+  const [isSyncingQuotes, setIsSyncingQuotes] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
+
   const [assets, setAssets] = useState(() => {
     const saved = localStorage.getItem('rendaviva_assets');
     return saved ? JSON.parse(saved) : INITIAL_ASSETS;
@@ -103,6 +120,8 @@ export default function App() {
   const [aporteAsset, setAporteAsset] = useState(null);
   const [aporteQty, setAporteQty] = useState('');
   const [aportePrice, setAportePrice] = useState('');
+  const [copiedId, setCopiedId] = useState(null);
+  const fileInputRef = useRef(null);
 
   // Form novo ativo
   const [newAsset, setNewAsset] = useState({
@@ -133,6 +152,108 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('rendaviva_usd', String(usdRate));
   }, [usdRate]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_goal', String(monthlyGoal));
+  }, [monthlyGoal]);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_brapi_token', brapiToken);
+  }, [brapiToken]);
+
+  // Atualizar cotações reais da B3 via Brapi API
+  const syncB3Quotes = async () => {
+    const brAssets = assets.filter((a) => a.currency === 'BRL');
+    if (brAssets.length === 0) {
+      setSyncMessage('Nenhum ativo em BRL para atualizar.');
+      setTimeout(() => setSyncMessage(''), 4000);
+      return;
+    }
+
+    setIsSyncingQuotes(true);
+    setSyncMessage('');
+    let updatedCount = 0;
+
+    try {
+      const updatedMap = {};
+      for (const asset of brAssets) {
+        const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
+        const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}${tokenParam}`);
+        if (res.ok) {
+          const data = await res.json();
+          const quote = data?.results?.[0];
+          if (quote && typeof quote.regularMarketPrice === 'number') {
+            updatedMap[asset.ticker] = {
+              price: quote.regularMarketPrice,
+              name: quote.shortName || quote.longName || asset.name
+            };
+            updatedCount++;
+          }
+        }
+      }
+
+      if (updatedCount > 0) {
+        setAssets((prev) =>
+          prev.map((a) =>
+            updatedMap[a.ticker]
+              ? { ...a, currentPrice: updatedMap[a.ticker].price, name: updatedMap[a.ticker].name }
+              : a
+          )
+        );
+        setSyncMessage(`${updatedCount} ativo(s) da B3 atualizado(s)!`);
+      } else {
+        setSyncMessage('Não foi possível obter cotações agora. Configure seu token gratuito Brapi ou tente mais tarde.');
+      }
+    } catch {
+      setSyncMessage('Erro de conexão ao buscar cotações da B3.');
+    } finally {
+      setIsSyncingQuotes(false);
+      setTimeout(() => setSyncMessage(''), 5000);
+    }
+  };
+
+  // Backup JSON (Exportar & Importar)
+  const exportBackupJSON = () => {
+    const payload = {
+      app: 'RendaViva',
+      exportedAt: new Date().toISOString(),
+      usdRate,
+      monthlyGoal,
+      assets,
+      dividends
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rendaviva_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportBackupJSON = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const parsed = JSON.parse(event.target.result);
+        if (Array.isArray(parsed.assets)) setAssets(parsed.assets);
+        if (Array.isArray(parsed.dividends)) setDividends(parsed.dividends);
+        if (typeof parsed.usdRate === 'number') setUsdRate(parsed.usdRate);
+        if (typeof parsed.monthlyGoal === 'number') setMonthlyGoal(parsed.monthlyGoal);
+        setSyncMessage('Backup restaurado com sucesso!');
+        setTimeout(() => setSyncMessage(''), 4000);
+      } catch {
+        setSyncMessage('Arquivo de backup inválido.');
+        setTimeout(() => setSyncMessage(''), 4000);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   const metrics = useMemo(() => {
     let totalInvestedBRL = 0;
@@ -179,6 +300,19 @@ export default function App() {
       .filter((d) => d.date.startsWith('2026-11'))
       .reduce((acc, d) => acc + d.amount * (d.currency === 'USD' ? usdRate : 1), 0);
 
+    // Consolidação Imposto de Renda
+    const irExemptBRL = dividends
+      .filter((d) => d.currency === 'BRL' && d.type !== 'JCP' && d.status === 'Recebido')
+      .reduce((acc, d) => acc + d.amount, 0);
+
+    const irJcpBRL = dividends
+      .filter((d) => d.currency === 'BRL' && d.type === 'JCP' && d.status === 'Recebido')
+      .reduce((acc, d) => acc + d.amount, 0);
+
+    const irForeignBRL = dividends
+      .filter((d) => d.currency === 'USD' && d.status === 'Recebido')
+      .reduce((acc, d) => acc + d.amount * usdRate, 0);
+
     return {
       totalInvestedBRL,
       totalMarketBRL,
@@ -192,7 +326,10 @@ export default function App() {
       byCategory,
       receivedCurrentMonth,
       provisionedCurrentMonth,
-      novTotal
+      novTotal,
+      irExemptBRL,
+      irJcpBRL,
+      irForeignBRL
     };
   }, [assets, dividends, usdRate]);
 
@@ -311,10 +448,17 @@ export default function App() {
     document.body.removeChild(link);
   };
 
+  const copyIRText = (id, text) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
   const resetDemoData = () => {
     setAssets(INITIAL_ASSETS);
     setDividends(INITIAL_DIVIDENDS);
     setUsdRate(5.75);
+    setMonthlyGoal(1000);
   };
 
   const filteredAssets = categoryFilter === 'Todos'
@@ -360,20 +504,83 @@ export default function App() {
       currency: curr
     });
 
+  const goalProgress = monthlyGoal > 0 ? Math.min(100, (metrics.projectedMonthlyBRL / monthlyGoal) * 100) : 0;
+
   return (
-    <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white">
+    <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white pb-12">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 bg-[#0F1115]/90 backdrop-blur-md border-b border-zinc-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 bg-[#0F1115]/95 backdrop-blur-md border-b border-zinc-800/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <RendaVivaLogo />
 
-          {/* Navigation Tabs */}
-          <nav className="flex items-center gap-1 bg-[#161920] p-1 rounded-xl border border-zinc-800/80 overflow-x-auto">
+          {/* Ações Rápidas: Cotações B3, Backup & Câmbio */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={syncB3Quotes}
+              disabled={isSyncingQuotes}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-xs font-semibold text-[#FF6B00] transition-colors cursor-pointer disabled:opacity-50"
+              title="Atualizar cotações da B3 via Brapi"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingQuotes ? 'animate-spin' : ''}`} />
+              <span>{isSyncingQuotes ? 'Atualizando...' : 'Cotações B3'}</span>
+            </button>
+
+            <button
+              onClick={() => setShowTokenModal(true)}
+              className="p-1.5 rounded-xl bg-[#161920] border border-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+              title="Configurar Token Brapi"
+            >
+              <Key className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={exportBackupJSON}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#161920] border border-zinc-800 text-xs text-zinc-300 hover:text-white cursor-pointer"
+              title="Exportar Backup JSON"
+            >
+              <Download className="w-3.5 h-3.5 text-[#FF6B00]" />
+              <span className="hidden sm:inline">Backup</span>
+            </button>
+
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#161920] border border-zinc-800 text-xs text-zinc-300 hover:text-white cursor-pointer"
+              title="Restaurar Backup JSON"
+            >
+              <Upload className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="hidden sm:inline">Restaurar</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleImportBackupJSON}
+              className="hidden"
+            />
+
+            <div className="flex items-center gap-1.5 bg-[#161920] px-2.5 py-1.5 rounded-xl border border-zinc-800">
+              <DollarSign className="w-3.5 h-3.5 text-[#FF6B00]" />
+              <span className="text-[11px] text-zinc-400">USD:</span>
+              <input
+                type="number"
+                step="0.01"
+                value={usdRate}
+                onChange={(e) => setUsdRate(Math.max(0.1, Number(e.target.value)))}
+                className="w-14 bg-zinc-900 border border-zinc-700 rounded px-1.5 py-0.5 text-xs font-semibold text-white focus:outline-none focus:border-[#FF6B00]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Bar (Otimizada para Celular e Desktop) */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3">
+          <nav className="flex items-center gap-1.5 bg-[#161920] p-1 rounded-xl border border-zinc-800/80 overflow-x-auto no-scrollbar">
             {[
               { id: 'overview', label: 'Visão Geral', icon: PieChart },
-              { id: 'portfolio', label: 'Minha Carteira', icon: Wallet },
-              { id: 'dividends', label: 'Proventos & Agenda', icon: Calendar },
-              { id: 'simulator', label: 'Simulador de Renda', icon: Calculator }
+              { id: 'portfolio', label: 'Carteira', icon: Wallet },
+              { id: 'dividends', label: 'Proventos', icon: Calendar },
+              { id: 'simulator', label: 'Simulador', icon: Calculator },
+              { id: 'irpf', label: 'Imposto de Renda', icon: FileText }
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -381,38 +588,85 @@ export default function App() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-[#FF6B00] text-white shadow-md shadow-[#FF6B00]/20'
                       : 'text-zinc-400 hover:text-white hover:bg-zinc-800/60'
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   {tab.label}
                 </button>
               );
             })}
           </nav>
-
-          {/* Câmbio USD/BRL */}
-          <div className="flex items-center gap-2 bg-[#161920] px-3 py-1.5 rounded-xl border border-zinc-800">
-            <DollarSign className="w-4 h-4 text-[#FF6B00]" />
-            <span className="text-xs text-zinc-400">USD/BRL:</span>
-            <input
-              type="number"
-              step="0.01"
-              value={usdRate}
-              onChange={(e) => setUsdRate(Math.max(0.1, Number(e.target.value)))}
-              className="w-16 bg-zinc-900 border border-zinc-700 rounded px-2 py-0.5 text-xs font-semibold text-white focus:outline-none focus:border-[#FF6B00]"
-            />
-          </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      {/* Banner de feedback de sincronização */}
+      {syncMessage && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+          <div className="bg-[#161920] border border-[#FF6B00]/40 text-zinc-100 text-xs px-4 py-2.5 rounded-xl flex items-center justify-between">
+            <span>{syncMessage}</span>
+            <button onClick={() => setSyncMessage('')} className="text-zinc-400 hover:text-white">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
         {/* TAB 1: VISÃO GERAL */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
+            {/* Barra de Meta de Renda Passiva Mensal */}
+            <div className="bg-gradient-to-r from-[#161920] via-[#191d26] to-[#161920] border border-zinc-800/90 rounded-2xl p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <Target className="w-4 h-4 text-[#FF6B00]" />
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                    Meta de Renda Passiva Mensal
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-emerald-400 font-bold">{formatBRL(metrics.projectedMonthlyBRL)}</span>
+                  <span className="text-zinc-500">/</span>
+                  {editingGoal ? (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        value={monthlyGoal}
+                        onChange={(e) => setMonthlyGoal(Math.max(1, Number(e.target.value)))}
+                        className="w-24 bg-zinc-900 border border-[#FF6B00] rounded px-2 py-0.5 text-xs text-white"
+                      />
+                      <button
+                        onClick={() => setEditingGoal(false)}
+                        className="px-2 py-0.5 bg-[#FF6B00] text-white rounded text-[11px] font-semibold cursor-pointer"
+                      >
+                        OK
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setEditingGoal(true)}
+                      className="text-zinc-200 font-semibold underline decoration-dotted hover:text-[#FF6B00] cursor-pointer"
+                    >
+                      {formatBRL(monthlyGoal)}
+                    </button>
+                  )}
+                  <span className="ml-1 px-2 py-0.5 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] font-bold">
+                    {goalProgress.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+              <div className="w-full h-2.5 bg-zinc-900 rounded-full overflow-hidden border border-zinc-800">
+                <div
+                  style={{ width: `${goalProgress}%` }}
+                  className="h-full bg-gradient-to-r from-[#FF6B00] to-emerald-400 transition-all duration-500 rounded-full"
+                />
+              </div>
+            </div>
+
             {/* KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
@@ -469,7 +723,6 @@ export default function App() {
 
             {/* Gráfico de Proventos + Alocação */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Gráfico 12 Meses */}
               <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
                   <div>
@@ -486,7 +739,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="h-64 flex items-end justify-between gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                <div className="h-64 flex items-end justify-between gap-1.5 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
                   {chartData.map((item) => {
                     const recH = (item.recebido / maxChartVal) * 180;
                     const provH = (item.provisionado / maxChartVal) * 180;
@@ -510,14 +763,13 @@ export default function App() {
                             />
                           )}
                         </div>
-                        <span className="text-[11px] text-zinc-400 mt-2">{item.month}</span>
+                        <span className="text-[10px] sm:text-[11px] text-zinc-400 mt-2">{item.month}</span>
                       </div>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Alocação por Classe e Moeda */}
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between space-y-6">
                 <div>
                   <h2 className="text-base font-semibold text-white mb-1">Alocação por Classe</h2>
@@ -709,7 +961,7 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-4 bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
               <div>
                 <h2 className="text-base font-semibold text-white">Agenda & Histórico de Pagamentos</h2>
-                <p className="text-xs text-zinc-400">Clique no status para alternar entre Provisionado e Recebido</p>
+                <p className="text-xs text-zinc-400">Toque no status para alternar entre Provisionado e Recebido</p>
               </div>
               <button
                 onClick={generateMonthlyDividends}
@@ -773,7 +1025,6 @@ export default function App() {
         {/* TAB 4: SIMULADOR DE RENDA */}
         {activeTab === 'simulator' && simAsset && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Controles e Número Mágico */}
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-5">
               <div>
                 <h2 className="text-base font-semibold text-white">Efeito Bola de Neve</h2>
@@ -822,7 +1073,6 @@ export default function App() {
                 />
               </div>
 
-              {/* Card Número Mágico */}
               <div className="bg-gradient-to-br from-[#FF6B00]/20 to-zinc-900 border border-[#FF6B00]/40 rounded-xl p-4">
                 <div className="flex items-center gap-2 text-[#FF6B00] text-xs font-bold uppercase tracking-wider mb-1">
                   <Sparkles className="w-4 h-4" />
@@ -849,7 +1099,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Tabela de Projeção Anual */}
             <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
               <h3 className="text-base font-semibold text-white mb-1">Projeção de Crescimento Composto</h3>
               <p className="text-xs text-zinc-400 mb-4">
@@ -892,7 +1141,123 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* TAB 5: IMPOSTO DE RENDA (IRPF) */}
+        {activeTab === 'irpf' && (
+          <div className="space-y-6">
+            {/* Resumo Anual de Rendimentos */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                <span className="text-xs text-zinc-400 block mb-1">RENDIMENTOS ISENTOS (DIVIDENDOS / FIIs)</span>
+                <span className="text-2xl font-bold text-emerald-400">{formatBRL(metrics.irExemptBRL)}</span>
+                <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Rendimentos Isentos e Não Tributáveis</span>
+              </div>
+
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                <span className="text-xs text-zinc-400 block mb-1">TRIBUTAÇÃO EXCLUSIVA (JCP RECEBIDO)</span>
+                <span className="text-2xl font-bold text-[#FF6B00]">{formatBRL(metrics.irJcpBRL)}</span>
+                <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Rendimentos Sujeitos à Tributação Exclusiva</span>
+              </div>
+
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                <span className="text-xs text-zinc-400 block mb-1">DIVIDENDOS NO EXTERIOR (USD → BRL)</span>
+                <span className="text-2xl font-bold text-sky-400">{formatBRL(metrics.irForeignBRL)}</span>
+                <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Bens e Direitos / Rendimentos no Exterior</span>
+              </div>
+            </div>
+
+            {/* Bens e Direitos — Posição em 31/12 */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl overflow-hidden">
+              <div className="p-5 border-b border-zinc-800">
+                <h2 className="text-base font-semibold text-white">Bens e Direitos — Posição Consolidada (31/12)</h2>
+                <p className="text-xs text-zinc-400">
+                  Valores calculados pelo Custo de Aquisição (Quantidade × Preço Médio) para declaração no IRPF
+                </p>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
+                      <th className="py-3.5 px-4">Ativo</th>
+                      <th className="py-3.5 px-4 text-right">Qtd</th>
+                      <th className="py-3.5 px-4 text-right">Preço Médio</th>
+                      <th className="py-3.5 px-4 text-right">Custo Total (Situação 31/12)</th>
+                      <th className="py-3.5 px-4">Discriminação Sugerida</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/60 text-sm">
+                    {assets.map((asset) => {
+                      const costTotal = asset.qty * asset.avgPrice;
+                      const groupCode = asset.category === 'FIIs' ? 'Grupo 07 - Código 03 (FII)' : 'Grupo 03 - Código 01 (Ações)';
+                      const descText = `${asset.qty} ${asset.category === 'FIIs' ? 'cotas' : 'ações'} de ${asset.ticker} (${asset.name}), adquiridas ao preço médio de ${formatCurrency(asset.avgPrice, asset.currency)}. Custo total: ${formatCurrency(costTotal, asset.currency)}.`;
+
+                      return (
+                        <tr key={asset.id} className="hover:bg-zinc-800/30">
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-white">{asset.ticker}</div>
+                            <div className="text-[11px] text-zinc-400">{groupCode}</div>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">{asset.qty}</td>
+                          <td className="py-3.5 px-4 text-right text-zinc-300">
+                            {formatCurrency(asset.avgPrice, asset.currency)}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-bold text-white">
+                            {formatCurrency(costTotal, asset.currency)}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center justify-between gap-2 bg-zinc-900/80 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-300">
+                              <span className="line-clamp-2">{descText}</span>
+                              <button
+                                onClick={() => copyIRText(asset.id, descText)}
+                                className="shrink-0 p-1.5 rounded-md bg-zinc-800 hover:bg-[#FF6B00] text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                                title="Copiar texto para IRPF"
+                              >
+                                {copiedId === asset.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* MODAL: TOKEN BRAPI */}
+      {showTokenModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">Token Gratuito Brapi (B3)</h3>
+              <button onClick={() => setShowTokenModal(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              Alguns tickers da B3 exigem uma chave gratuita da <strong>brapi.dev</strong>. Crie sua conta grátis em brapi.dev, copie o token e cole abaixo (opcional):
+            </p>
+            <input
+              placeholder="Cole seu token Brapi aqui..."
+              value={brapiToken}
+              onChange={(e) => setBrapiToken(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setShowTokenModal(false)}
+                className="px-4 py-2 rounded-xl bg-[#FF6B00] text-xs font-semibold text-white cursor-pointer"
+              >
+                Salvar Token
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL: NOVO ATIVO */}
       {showAddAssetModal && (
