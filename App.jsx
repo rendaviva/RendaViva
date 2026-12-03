@@ -32,7 +32,8 @@ import {
   Building,
   Target,
   Award,
-  Edit3
+  Edit3,
+  ChevronDown
 } from 'lucide-react';
 
 const ASSET_CATEGORIES = [
@@ -540,8 +541,10 @@ export default function App() {
     payDay: '15'
   });
 
+  const [showPatrimonyAllocation, setShowPatrimonyAllocation] = useState(false);
   const [selectedSimTicker, setSelectedSimTicker] = useState('MXRF11');
   const [monthlyContribution, setMonthlyContribution] = useState(500);
+  const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
   const [yearsSim, setYearsSim] = useState(10);
 
   useEffect(() => {
@@ -1322,22 +1325,43 @@ export default function App() {
         {/* TAB 1: VISÃO GERAL */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
-            {/* 1º BLOCO: KPI CARDS (PATRIMÔNIO CONSOLIDADO PRIMEIRO) */}
+            {/* 1º BLOCO: KPI CARDS (PATRIMÔNIO CONSOLIDADO PRIMEIRO E CLICÁVEL) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-[#161920] border border-[#FF6B00]/40 rounded-2xl p-5 shadow-lg shadow-black/20">
+              <button
+                type="button"
+                onClick={() => setShowPatrimonyAllocation((prev) => !prev)}
+                className={`text-left bg-[#161920] rounded-2xl p-5 shadow-lg shadow-black/20 transition-all cursor-pointer border ${
+                  showPatrimonyAllocation
+                    ? 'border-[#FF6B00] ring-2 ring-[#FF6B00]/20'
+                    : 'border-[#FF6B00]/40 hover:border-[#FF6B00]/80'
+                }`}
+                title="Clique para abrir ou recolher a alocação de ativos"
+              >
                 <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
                   <span>PATRIMÔNIO CONSOLIDADO</span>
-                  <Wallet className="w-4 h-4 text-[#FF6B00]" />
+                  <div className="flex items-center gap-1.5">
+                    <Wallet className="w-4 h-4 text-[#FF6B00]" />
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#FF6B00] transition-transform duration-300 ${
+                        showPatrimonyAllocation ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </div>
                 </div>
                 <div className="text-2xl font-bold text-white">{formatBRL(metrics.totalMarketBRL)}</div>
-                <div className="mt-2 flex items-center gap-1.5 text-xs">
-                  <span className={`inline-flex items-center font-semibold ${metrics.gainBRL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                    {metrics.gainPct >= 0 ? '+' : ''}{metrics.gainPct.toFixed(2)}%
+                <div className="mt-2 flex items-center justify-between gap-1.5 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`inline-flex items-center font-semibold ${metrics.gainBRL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      {metrics.gainPct >= 0 ? '+' : ''}{metrics.gainPct.toFixed(2)}%
+                    </span>
+                    <span className="text-zinc-500">({formatBRL(metrics.gainBRL)})</span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-[#FF6B00]">
+                    {showPatrimonyAllocation ? 'Ocultar' : 'Alocação'}
                   </span>
-                  <span className="text-zinc-500">({formatBRL(metrics.gainBRL)})</span>
                 </div>
-              </div>
+              </button>
 
               <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
                 <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
@@ -1372,6 +1396,92 @@ export default function App() {
                 <div className="mt-2 flex items-center gap-3 text-xs">
                   <span className="text-emerald-400">Recebido: {formatBRL(metrics.receivedCurrentMonth)}</span>
                   <span className="text-[#FF6B00]">A receber: {formatBRL(metrics.provisionedCurrentMonth)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* PAINEL DESLIZANTE DE ALOCAÇÃO DE ATIVOS (ABRE LOGO ABAIXO AO CLICAR NO PATRIMÔNIO) */}
+            <div
+              className={`grid transition-all duration-300 ease-out ${
+                showPatrimonyAllocation
+                  ? 'grid-rows-[1fr] opacity-100'
+                  : 'grid-rows-[0fr] opacity-0 pointer-events-none !mt-0'
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="bg-[#161920] border border-[#FF6B00]/40 rounded-2xl p-6 shadow-xl shadow-black/30">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+                    <div>
+                      <h2 className="text-base font-bold text-white flex items-center gap-2">
+                        <PieChart className="w-4 h-4 text-[#FF6B00]" />
+                        Alocação de Ativos por Classe
+                      </h2>
+                      <p className="text-xs text-zinc-400">
+                        Distribuição atualizada do seu patrimônio consolidado
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPatrimonyAllocation(false)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Fechar
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+                    <div className="flex flex-col items-center justify-center">
+                      <AllocationPieChart
+                        entries={Object.entries(metrics.byCategory)}
+                        totalBRL={metrics.totalMarketBRL}
+                        formatBRL={formatBRL}
+                      />
+                      <div className="grid grid-cols-2 gap-2.5 w-full mt-1">
+                        <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-2.5 text-center">
+                          <span className="text-[10px] text-zinc-400 block">Brasil (BRL)</span>
+                          <span className="text-xs font-bold text-white">
+                            {metrics.totalMarketBRL > 0 ? ((metrics.totalBRLOnly / metrics.totalMarketBRL) * 100).toFixed(1) : 0}%
+                          </span>
+                        </div>
+                        <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-2.5 text-center">
+                          <span className="text-[10px] text-zinc-400 block">Exterior (USD)</span>
+                          <span className="text-xs font-bold text-[#FF6B00]">
+                            {metrics.totalMarketBRL > 0 ? ((metrics.totalUSDInBRL / metrics.totalMarketBRL) * 100).toFixed(1) : 0}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                      {Object.entries(metrics.byCategory)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([cat, val]) => {
+                          const pct = metrics.totalMarketBRL > 0 ? (val / metrics.totalMarketBRL) * 100 : 0;
+                          const barClass = CATEGORY_COLORS[cat]?.bg || 'bg-[#FF6B00]';
+                          return (
+                            <div key={cat} className="bg-zinc-900/50 border border-zinc-800/70 rounded-xl p-3">
+                              <div className="flex justify-between text-xs mb-1.5">
+                                <span className="font-semibold text-zinc-200 flex items-center gap-1.5">
+                                  <span className={`w-2.5 h-2.5 rounded-full ${barClass}`} />
+                                  {cat}
+                                </span>
+                                <span className="font-bold text-white">{pct.toFixed(1)}%</span>
+                              </div>
+                              <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1">
+                                <div
+                                  style={{ width: `${pct}%` }}
+                                  className={`h-full rounded-full ${barClass}`}
+                                />
+                              </div>
+                              <div className="text-[11px] text-zinc-400 text-right">
+                                {formatBRL(val)}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2302,9 +2412,22 @@ export default function App() {
                   Aporte Mensal Extra ({simAsset.currency})
                 </label>
                 <input
-                  type="number"
-                  value={monthlyContribution}
-                  onChange={(e) => setMonthlyContribution(Math.max(0, Number(e.target.value)))}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={monthlyContributionInput}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/[^0-9.,]/g, '');
+                    setMonthlyContributionInput(raw);
+                    const parsed = parseFloat(raw.replace(',', '.'));
+                    setMonthlyContribution(!isNaN(parsed) && parsed >= 0 ? parsed : 0);
+                  }}
+                  onBlur={() => {
+                    const parsed = parseFloat(String(monthlyContributionInput).replace(',', '.'));
+                    const finalVal = !isNaN(parsed) && parsed >= 0 ? parsed : 0;
+                    setMonthlyContribution(finalVal);
+                    setMonthlyContributionInput(String(finalVal));
+                  }}
                   className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                 />
               </div>
