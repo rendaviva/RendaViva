@@ -37,6 +37,7 @@ import {
 
 const ASSET_CATEGORIES = [
   'FIIs',
+  'FiAgro',
   'Ações BR',
   'Stocks',
   'REITs',
@@ -45,10 +46,11 @@ const ASSET_CATEGORIES = [
   'Tesouro Direto',
   'CDB',
   'LCI / LCA',
-  'Time Deposit'
+  'Time Deposit',
+  'Bonds'
 ];
 
-const FIXED_INCOME_CATEGORIES = ['Tesouro Direto', 'CDB', 'LCI / LCA', 'Time Deposit'];
+const FIXED_INCOME_CATEGORIES = ['Tesouro Direto', 'CDB', 'LCI / LCA', 'Time Deposit', 'Bonds'];
 
 const CATEGORY_COLORS = {
   'FIIs': { bg: 'bg-[#FF6B00]', hex: '#FF6B00' },
@@ -60,8 +62,10 @@ const CATEGORY_COLORS = {
   'Cripto': { bg: 'bg-purple-500', hex: '#A855F7' },
   'Tesouro Direto': { bg: 'bg-teal-400', hex: '#2DD4BF' },
   'CDB': { bg: 'bg-indigo-400', hex: '#818CF8' },
+  'FiAgro': { bg: 'bg-green-400', hex: '#4ADE80' },
   'LCI / LCA': { bg: 'bg-lime-400', hex: '#A3E635' },
-  'Time Deposit': { bg: 'bg-rose-400', hex: '#FB7185' }
+  'Time Deposit': { bg: 'bg-rose-400', hex: '#FB7185' },
+  'Bonds': { bg: 'bg-cyan-400', hex: '#22D3EE' }
 };
 
 const INITIAL_ASSETS = [
@@ -76,6 +80,8 @@ const INITIAL_ASSETS = [
   { id: 9, ticker: 'CDB 110% CDI', name: 'CDB Liquidez Diária', category: 'CDB', currency: 'BRL', qty: 1, avgPrice: 3000.00, currentPrice: 3210.00, dailyChangePct: 0.05, lastDiv: 28.50, payDay: 1 },
   { id: 10, ticker: 'LCA BANCO', name: 'LCA Isenta IR 94% CDI', category: 'LCI / LCA', currency: 'BRL', qty: 1, avgPrice: 4000.00, currentPrice: 4280.00, dailyChangePct: 0.04, lastDiv: 34.00, payDay: 1 },
   { id: 11, ticker: 'TIME DEPOSIT', name: 'Time Deposit USD 5.1% a.a.', category: 'Time Deposit', currency: 'USD', qty: 1, avgPrice: 1000.00, currentPrice: 1042.00, dailyChangePct: 0.02, lastDiv: 4.25, payDay: 1 },
+  { id: 12, ticker: 'KNCA11', name: 'Kinea Crédito Agro FiAgro', category: 'FiAgro', currency: 'BRL', qty: 40, avgPrice: 98.50, currentPrice: 101.20, dailyChangePct: 0.35, lastDiv: 1.05, payDay: 14 },
+  { id: 13, ticker: 'US TREASURY', name: 'US Treasury Bond 4.5% a.a.', category: 'Bonds', currency: 'USD', qty: 1, avgPrice: 1500.00, currentPrice: 1545.00, dailyChangePct: 0.03, lastDiv: 5.62, payDay: 15 },
 ];
 
 const INITIAL_DIVIDENDS = [
@@ -558,7 +564,7 @@ export default function App() {
   }, [goalMonthlyAporte]);
 
   const handleCategoryChangeInModal = (cat) => {
-    const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit'].includes(cat);
+    const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit', 'Bonds'].includes(cat);
     const isFixed = FIXED_INCOME_CATEGORIES.includes(cat);
     setNewAsset((prev) => ({
       ...prev,
@@ -570,7 +576,7 @@ export default function App() {
 
   // Atualizar cotações reais da B3 + variação diária + índices via Brapi API
   const syncB3Quotes = async () => {
-    const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'Ações BR');
+    const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'FiAgro' || a.category === 'Ações BR');
     setIsSyncingQuotes(true);
     setSyncMessage('');
     let updatedCount = 0;
@@ -761,7 +767,7 @@ export default function App() {
       .reduce((acc, d) => acc + d.amount * (d.currency === 'USD' ? usdRate : 1), 0);
 
     const irExemptBRL = dividends
-      .filter((d) => d.currency === 'BRL' && (d.category === 'FIIs' || d.category === 'Ações BR' || d.category === 'LCI / LCA') && d.type !== 'JCP' && d.status === 'Recebido')
+      .filter((d) => d.currency === 'BRL' && (d.category === 'FIIs' || d.category === 'FiAgro' || d.category === 'Ações BR' || d.category === 'LCI / LCA') && d.type !== 'JCP' && d.status === 'Recebido')
       .reduce((acc, d) => acc + d.amount, 0);
 
     const irExclusiveBRL = dividends
@@ -930,7 +936,7 @@ export default function App() {
         status: 'Provisionado',
         type: FIXED_INCOME_CATEGORIES.includes(a.category)
           ? 'Juros Renda Fixa'
-          : a.category === 'FIIs'
+          : (a.category === 'FIIs' || a.category === 'FiAgro')
           ? 'Rendimento'
           : 'Dividendo'
       }));
@@ -1014,6 +1020,8 @@ export default function App() {
     switch (cat) {
       case 'FIIs':
         return 'Grupo 07 - Código 03 (FII)';
+      case 'FiAgro':
+        return 'Grupo 07 - Código 03 (FiAgro)';
       case 'Ações BR':
         return 'Grupo 03 - Código 01 (Ações)';
       case 'Stocks':
@@ -1029,7 +1037,8 @@ export default function App() {
       case 'LCI / LCA':
         return 'Grupo 04 - Código 03 (LCI / LCA Isentos)';
       case 'Time Deposit':
-        return 'Grupo 04 - Código 02 (Aplicação Exterior)';
+      case 'Bonds':
+        return 'Grupo 04 - Código 02 (Títulos / Aplicação Exterior)';
       default:
         return 'Grupo 04 - Código 99 (Outros Bens)';
     }
