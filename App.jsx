@@ -19,7 +19,6 @@ import {
   Filter,
   X,
   FileText,
-  Target,
   Copy,
   Check,
   Key,
@@ -83,17 +82,37 @@ const INITIAL_DIVIDENDS = [
   { id: 110, ticker: 'BBAS3', category: 'Ações BR', currency: 'BRL', date: '2026-12-21', amount: 43.20, status: 'Provisionado', type: 'JCP' },
 ];
 
-const HISTORICAL_MONTHS = [
-  { month: 'Jan', recebido: 182.40, provisionado: 0 },
-  { month: 'Fev', recebido: 194.80, provisionado: 0 },
-  { month: 'Mar', recebido: 218.20, provisionado: 0 },
-  { month: 'Abr', recebido: 201.50, provisionado: 0 },
-  { month: 'Mai', recebido: 209.90, provisionado: 0 },
-  { month: 'Jun', recebido: 238.40, provisionado: 0 },
-  { month: 'Jul', recebido: 222.10, provisionado: 0 },
-  { month: 'Ago', recebido: 231.30, provisionado: 0 },
-  { month: 'Set', recebido: 254.70, provisionado: 0 },
-  { month: 'Out', recebido: 246.20, provisionado: 0 },
+// Histórico completo de proventos (24 meses: 2025 + Jan-Out 2026; Nov e Dez 2026 são dinâmicos)
+const ALL_HISTORICAL_DIVIDENDS = [
+  { month: 'Jan/25', shortLabel: 'Jan/25', recebido: 74.20, provisionado: 0 },
+  { month: 'Fev/25', shortLabel: 'Fev/25', recebido: 81.50, provisionado: 0 },
+  { month: 'Mar/25', shortLabel: 'Mar/25', recebido: 96.40, provisionado: 0 },
+  { month: 'Abr/25', shortLabel: 'Abr/25', recebido: 89.10, provisionado: 0 },
+  { month: 'Mai/25', shortLabel: 'Mai/25', recebido: 102.30, provisionado: 0 },
+  { month: 'Jun/25', shortLabel: 'Jun/25', recebido: 121.80, provisionado: 0 },
+  { month: 'Jul/25', shortLabel: 'Jul/25', recebido: 115.40, provisionado: 0 },
+  { month: 'Ago/25', shortLabel: 'Ago/25', recebido: 128.90, provisionado: 0 },
+  { month: 'Set/25', shortLabel: 'Set/25', recebido: 142.60, provisionado: 0 },
+  { month: 'Out/25', shortLabel: 'Out/25', recebido: 138.20, provisionado: 0 },
+  { month: 'Nov/25', shortLabel: 'Nov/25', recebido: 151.70, provisionado: 0 },
+  { month: 'Dez/25', shortLabel: 'Dez/25', recebido: 174.90, provisionado: 0 },
+  { month: 'Jan/26', shortLabel: 'Jan', recebido: 182.40, provisionado: 0 },
+  { month: 'Fev/26', shortLabel: 'Fev', recebido: 194.80, provisionado: 0 },
+  { month: 'Mar/26', shortLabel: 'Mar', recebido: 218.20, provisionado: 0 },
+  { month: 'Abr/26', shortLabel: 'Abr', recebido: 201.50, provisionado: 0 },
+  { month: 'Mai/26', shortLabel: 'Mai', recebido: 209.90, provisionado: 0 },
+  { month: 'Jun/26', shortLabel: 'Jun', recebido: 238.40, provisionado: 0 },
+  { month: 'Jul/26', shortLabel: 'Jul', recebido: 222.10, provisionado: 0 },
+  { month: 'Ago/26', shortLabel: 'Ago', recebido: 231.30, provisionado: 0 },
+  { month: 'Set/26', shortLabel: 'Set', recebido: 254.70, provisionado: 0 },
+  { month: 'Out/26', shortLabel: 'Out', recebido: 246.20, provisionado: 0 },
+];
+
+const ALL_MONTH_LABELS = [
+  'Jan/25', 'Fev/25', 'Mar/25', 'Abr/25', 'Mai/25', 'Jun/25',
+  'Jul/25', 'Ago/25', 'Set/25', 'Out/25', 'Nov/25', 'Dez/25',
+  'Jan/26', 'Fev/26', 'Mar/26', 'Abr/26', 'Mai/26', 'Jun/26',
+  'Jul/26', 'Ago/26', 'Set/26', 'Out/26', 'Nov/26', 'Dez/26'
 ];
 
 const INITIAL_BENCHMARKS = [
@@ -128,6 +147,32 @@ function RendaVivaLogo() {
         </div>
         <p className="text-xs text-zinc-400">Seu patrimônio gerando renda</p>
       </div>
+    </div>
+  );
+}
+
+function TimeframeSelector({ value, onChange }) {
+  const options = [
+    { id: '6m', label: '6M' },
+    { id: '12m', label: '12M' },
+    { id: 'all', label: 'Tudo' },
+  ];
+
+  return (
+    <div className="inline-flex items-center gap-1 bg-zinc-900/90 p-1 rounded-xl border border-zinc-800">
+      {options.map((opt) => (
+        <button
+          key={opt.id}
+          onClick={() => onChange(opt.id)}
+          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+            value === opt.id
+              ? 'bg-zinc-700 text-white'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -210,6 +255,10 @@ function AllocationPieChart({ entries, totalBRL, formatBRL }) {
 function PatrimonyEvolutionChart({ history, formatBRL }) {
   const [hoverIdx, setHoverIdx] = useState(null);
 
+  useEffect(() => {
+    setHoverIdx(null);
+  }, [history.length]);
+
   if (!history || history.length === 0) return null;
 
   const maxVal = Math.max(...history.map((h) => Math.max(h.patrimonio, h.investido)), 1000);
@@ -218,7 +267,7 @@ function PatrimonyEvolutionChart({ history, formatBRL }) {
 
   const width = 640;
   const height = 220;
-  const padX = 24;
+  const padX = 28;
   const padY = 24;
 
   const getX = (idx) =>
@@ -230,13 +279,15 @@ function PatrimonyEvolutionChart({ history, formatBRL }) {
   const invPoints = history.map((h, i) => `${getX(i)},${getY(h.investido)}`).join(' ');
   const areaPoints = `${getX(0)},${height - padY} ${patPoints} ${getX(history.length - 1)},${height - padY}`;
 
-  const activeItem = hoverIdx !== null ? history[hoverIdx] : history[history.length - 1];
+  const safeIdx = hoverIdx !== null && hoverIdx < history.length ? hoverIdx : history.length - 1;
+  const activeItem = history[safeIdx];
+  const labelStep = history.length > 14 ? 3 : 1;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/70 border border-zinc-800/80 rounded-xl px-3.5 py-2 text-xs">
         <span className="font-semibold text-zinc-200">
-          {activeItem.month} 2026
+          {activeItem.month}
         </span>
         <div className="flex items-center gap-4">
           <span className="text-[#FF6B00] font-bold">
@@ -294,7 +345,8 @@ function PatrimonyEvolutionChart({ history, formatBRL }) {
           {history.map((item, idx) => {
             const cx = getX(idx);
             const cy = getY(item.patrimonio);
-            const isSelected = hoverIdx === idx || (hoverIdx === null && idx === history.length - 1);
+            const isSelected = safeIdx === idx;
+            const showTickLabel = idx % labelStep === 0 || idx === history.length - 1;
             return (
               <g
                 key={item.month}
@@ -303,30 +355,32 @@ function PatrimonyEvolutionChart({ history, formatBRL }) {
                 onClick={() => setHoverIdx(idx)}
               >
                 <rect
-                  x={cx - 18}
+                  x={cx - 14}
                   y={0}
-                  width="36"
+                  width="28"
                   height={height + 20}
                   fill="transparent"
                 />
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isSelected ? 5.5 : 3.5}
+                  r={isSelected ? 5.5 : history.length > 14 ? 2.5 : 3.5}
                   fill={isSelected ? '#FF6B00' : '#161920'}
                   stroke="#FF6B00"
-                  strokeWidth="2.5"
+                  strokeWidth="2"
                 />
-                <text
-                  x={cx}
-                  y={height + 14}
-                  textAnchor="middle"
-                  fill={isSelected ? '#FFFFFF' : '#A1A1AA'}
-                  fontSize="11"
-                  fontWeight={isSelected ? '700' : '400'}
-                >
-                  {item.month}
-                </text>
+                {showTickLabel && (
+                  <text
+                    x={cx}
+                    y={height + 14}
+                    textAnchor="middle"
+                    fill={isSelected ? '#FFFFFF' : '#A1A1AA'}
+                    fontSize="10"
+                    fontWeight={isSelected ? '700' : '400'}
+                  >
+                    {history.length <= 12 ? item.month.replace('/26', '') : item.month}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -339,18 +393,13 @@ function PatrimonyEvolutionChart({ history, formatBRL }) {
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
   const [overviewChartMode, setOverviewChartMode] = useState('dividends'); // 'dividends' | 'patrimony'
+  const [dividendsRange, setDividendsRange] = useState('12m'); // '6m' | '12m' | 'all'
+  const [patrimonyRange, setPatrimonyRange] = useState('12m'); // '6m' | '12m' | 'all'
 
   const [usdRate, setUsdRate] = useState(() => {
     const saved = localStorage.getItem('rendaviva_usd');
     return saved ? parseFloat(saved) : 5.75;
   });
-
-  const [monthlyGoal, setMonthlyGoal] = useState(() => {
-    const saved = localStorage.getItem('rendaviva_goal');
-    return saved ? parseFloat(saved) : 1000;
-  });
-  const [editingGoal, setEditingGoal] = useState(false);
-  const [goalDraft, setGoalDraft] = useState('');
 
   const [brapiToken, setBrapiToken] = useState(() => localStorage.getItem('rendaviva_brapi_token') || '');
   const [showTokenModal, setShowTokenModal] = useState(false);
@@ -418,29 +467,12 @@ export default function App() {
   }, [usdRate]);
 
   useEffect(() => {
-    localStorage.setItem('rendaviva_goal', String(monthlyGoal));
-  }, [monthlyGoal]);
-
-  useEffect(() => {
     localStorage.setItem('rendaviva_brapi_token', brapiToken);
   }, [brapiToken]);
 
   useEffect(() => {
     localStorage.setItem('rendaviva_benchmarks', JSON.stringify(benchmarks));
   }, [benchmarks]);
-
-  const startEditingGoal = () => {
-    setGoalDraft(String(monthlyGoal));
-    setEditingGoal(true);
-  };
-
-  const commitGoalEdit = () => {
-    const cleaned = parseFloat(String(goalDraft).replace(',', '.'));
-    if (!isNaN(cleaned) && cleaned > 0) {
-      setMonthlyGoal(cleaned);
-    }
-    setEditingGoal(false);
-  };
 
   const handleCategoryChangeInModal = (cat) => {
     const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit'].includes(cat);
@@ -482,7 +514,6 @@ export default function App() {
         }
       }
 
-      // Tentar atualizar IBOV e BTC
       try {
         const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP${tokenParam}`);
         if (ibovRes.ok) {
@@ -554,7 +585,6 @@ export default function App() {
       app: 'RendaViva',
       exportedAt: new Date().toISOString(),
       usdRate,
-      monthlyGoal,
       assets,
       dividends,
       benchmarks
@@ -581,7 +611,6 @@ export default function App() {
         if (Array.isArray(parsed.dividends)) setDividends(parsed.dividends);
         if (Array.isArray(parsed.benchmarks)) setBenchmarks(parsed.benchmarks);
         if (typeof parsed.usdRate === 'number') setUsdRate(parsed.usdRate);
-        if (typeof parsed.monthlyGoal === 'number') setMonthlyGoal(parsed.monthlyGoal);
         setSyncMessage('Backup restaurado com sucesso!');
         setTimeout(() => setSyncMessage(''), 4000);
       } catch {
@@ -676,39 +705,53 @@ export default function App() {
     };
   }, [assets, dividends, usdRate]);
 
-  // Série de 12 meses da Evolução do Patrimônio ancorada no patrimônio e custo atuais
-  const patrimonyHistory = useMemo(() => {
-    const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  // Série completa de 24 meses da Evolução do Patrimônio
+  const fullPatrimonyHistory = useMemo(() => {
     const endPat = metrics.totalMarketBRL;
     const endInv = metrics.totalInvestedBRL;
+    const totalLen = ALL_MONTH_LABELS.length;
 
-    return months.map((m, idx) => {
-      const progress = (idx + 1) / 12;
-      const curve = 0.62 + 0.38 * Math.pow(progress, 0.9);
-      const invCurve = 0.66 + 0.34 * progress;
+    return ALL_MONTH_LABELS.map((label, idx) => {
+      const progress = (idx + 1) / totalLen;
+      const curve = 0.36 + 0.64 * Math.pow(progress, 0.92);
+      const invCurve = 0.42 + 0.58 * progress;
       return {
-        month: m,
+        month: label,
         patrimonio: Number((endPat * curve).toFixed(2)),
         investido: Number((endInv * invCurve).toFixed(2))
       };
     });
   }, [metrics.totalMarketBRL, metrics.totalInvestedBRL]);
 
-  const chartData = useMemo(() => {
+  const filteredPatrimonyHistory = useMemo(() => {
+    if (patrimonyRange === '6m') return fullPatrimonyHistory.slice(-6);
+    if (patrimonyRange === '12m') return fullPatrimonyHistory.slice(-12);
+    return fullPatrimonyHistory;
+  }, [fullPatrimonyHistory, patrimonyRange]);
+
+  // Série completa de 24 meses de Proventos
+  const fullDividendsHistory = useMemo(() => {
     return [
-      ...HISTORICAL_MONTHS,
-      { month: 'Nov', recebido: Number(metrics.novTotal.toFixed(2)), provisionado: 0 },
+      ...ALL_HISTORICAL_DIVIDENDS,
+      { month: 'Nov/26', shortLabel: 'Nov', recebido: Number(metrics.novTotal.toFixed(2)), provisionado: 0 },
       {
-        month: 'Dez',
+        month: 'Dez/26',
+        shortLabel: 'Dez',
         recebido: Number(metrics.receivedCurrentMonth.toFixed(2)),
         provisionado: Number(metrics.provisionedCurrentMonth.toFixed(2))
       }
     ];
-  }, [metrics]);
+  }, [metrics.novTotal, metrics.receivedCurrentMonth, metrics.provisionedCurrentMonth]);
+
+  const filteredDividendsHistory = useMemo(() => {
+    if (dividendsRange === '6m') return fullDividendsHistory.slice(-6);
+    if (dividendsRange === '12m') return fullDividendsHistory.slice(-12);
+    return fullDividendsHistory;
+  }, [fullDividendsHistory, dividendsRange]);
 
   const maxChartVal = useMemo(() => {
-    return Math.max(...chartData.map((m) => m.recebido + m.provisionado), 200);
-  }, [chartData]);
+    return Math.max(...filteredDividendsHistory.map((m) => m.recebido + m.provisionado), 200);
+  }, [filteredDividendsHistory]);
 
   const handleAddAsset = (e) => {
     e.preventDefault();
@@ -833,7 +876,6 @@ export default function App() {
     setDividends(INITIAL_DIVIDENDS);
     setBenchmarks(INITIAL_BENCHMARKS);
     setUsdRate(5.75);
-    setMonthlyGoal(1000);
   };
 
   const filteredAssets = categoryFilter === 'Todos'
@@ -904,8 +946,15 @@ export default function App() {
     }
   };
 
-  const goalProgress = monthlyGoal > 0 ? Math.min(100, (metrics.projectedMonthlyBRL / monthlyGoal) * 100) : 0;
   const isFixedSelectedInModal = FIXED_INCOME_CATEGORIES.includes(newAsset.category);
+  const currentRange = overviewChartMode === 'dividends' ? dividendsRange : patrimonyRange;
+  const handleRangeChange = (newRange) => {
+    if (overviewChartMode === 'dividends') {
+      setDividendsRange(newRange);
+    } else {
+      setPatrimonyRange(newRange);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col">
@@ -973,7 +1022,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* Navigation Bar (com aba Patrimônio ao lado de Proventos) */}
+        {/* Navigation Bar */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-3">
           <nav className="flex items-center gap-1.5 bg-[#161920] p-1 rounded-xl border border-zinc-800/80 overflow-x-auto no-scrollbar">
             {[
@@ -1021,127 +1070,9 @@ export default function App() {
         {/* TAB 1: VISÃO GERAL */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
-            {/* Barra de Meta de Renda Passiva Mensal (corrige edição livre sem travar no 1) */}
-            <div className="bg-gradient-to-r from-[#161920] via-[#191d26] to-[#161920] border border-zinc-800/90 rounded-2xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                <div className="flex items-center gap-2">
-                  <Target className="w-4 h-4 text-[#FF6B00]" />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                    Meta de Renda Passiva Mensal
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="text-emerald-400 font-bold">{formatBRL(metrics.projectedMonthlyBRL)}</span>
-                  <span className="text-zinc-500">/</span>
-                  {editingGoal ? (
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        autoFocus
-                        placeholder="Ex: 2000"
-                        value={goalDraft}
-                        onChange={(e) => setGoalDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') commitGoalEdit();
-                          if (e.key === 'Escape') setEditingGoal(false);
-                        }}
-                        className="w-28 bg-zinc-900 border border-[#FF6B00] rounded px-2 py-0.5 text-xs text-white focus:outline-none"
-                      />
-                      <button
-                        onClick={commitGoalEdit}
-                        className="px-2.5 py-0.5 bg-[#FF6B00] text-white rounded text-[11px] font-semibold cursor-pointer"
-                      >
-                        OK
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={startEditingGoal}
-                      className="text-zinc-200 font-semibold underline decoration-dotted hover:text-[#FF6B00] cursor-pointer"
-                      title="Toque para alterar sua meta"
-                    >
-                      {formatBRL(monthlyGoal)}
-                    </button>
-                  )}
-                  <span className="ml-1 px-2 py-0.5 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] font-bold">
-                    {goalProgress.toFixed(1)}%
-                  </span>
-                </div>
-              </div>
-              <div className="w-full h-2.5 bg-zinc-900 rounded-full overflow-hidden border border-zinc-800">
-                <div
-                  style={{ width: `${goalProgress}%` }}
-                  className="h-full bg-gradient-to-r from-[#FF6B00] to-emerald-400 transition-all duration-500 rounded-full"
-                />
-              </div>
-            </div>
-
-            {/* Performance Diária da Carteira vs. Maiores Índices */}
-            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <div className="flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-[#FF6B00]" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                    Performance Diária vs. Principais Índices
-                  </h2>
-                </div>
-                <span className="text-[11px] text-zinc-500">Variação no dia (24h)</span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {/* Card RendaViva (Carteira) */}
-                <div className="bg-gradient-to-br from-[#FF6B00]/15 to-zinc-900 border border-[#FF6B00]/40 rounded-xl p-3.5">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-white">Minha Carteira</span>
-                    {metrics.dailyPortfolioPct >= 0 ? (
-                      <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
-                    ) : (
-                      <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
-                    )}
-                  </div>
-                  <div className={`text-base font-bold ${metrics.dailyPortfolioPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {metrics.dailyPortfolioPct >= 0 ? '+' : ''}{metrics.dailyPortfolioPct.toFixed(2)}%
-                  </div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
-                    {metrics.weightedDailyGainBRL >= 0 ? '+' : ''}{formatBRL(metrics.weightedDailyGainBRL)}
-                  </div>
-                </div>
-
-                {/* Cards dos Índices */}
-                {benchmarks.map((idx) => {
-                  const isPos = idx.changePct >= 0;
-                  const beatIndex = metrics.dailyPortfolioPct >= idx.changePct;
-                  return (
-                    <div
-                      key={idx.id}
-                      className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3.5 flex flex-col justify-between"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs font-bold text-zinc-200">{idx.name}</span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                            beatIndex
-                              ? 'bg-emerald-500/10 text-emerald-400'
-                              : 'bg-zinc-800 text-zinc-400'
-                          }`}
-                        >
-                          {beatIndex ? 'Acima' : 'Abaixo'}
-                        </span>
-                      </div>
-                      <div className={`text-base font-bold ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {isPos ? '+' : ''}{idx.changePct.toFixed(2)}%
-                      </div>
-                      <div className="text-[11px] text-zinc-500 mt-0.5">{idx.label}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* KPI Cards */}
+            {/* 1º BLOCO: KPI CARDS (PATRIMÔNIO CONSOLIDADO PRIMEIRO) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+              <div className="bg-[#161920] border border-[#FF6B00]/40 rounded-2xl p-5 shadow-lg shadow-black/20">
                 <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
                   <span>PATRIMÔNIO CONSOLIDADO</span>
                   <Wallet className="w-4 h-4 text-[#FF6B00]" />
@@ -1193,15 +1124,75 @@ export default function App() {
               </div>
             </div>
 
-            {/* Gráfico Principal (Proventos / Patrimônio) + Alocação com Gráfico de Pizza */}
+            {/* 2º BLOCO: PERFORMANCE DIÁRIA VS. MAIORES ÍNDICES */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-[#FF6B00]" />
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                    Performance Diária vs. Principais Índices
+                  </h2>
+                </div>
+                <span className="text-[11px] text-zinc-500">Variação no dia (24h)</span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="bg-gradient-to-br from-[#FF6B00]/15 to-zinc-900 border border-[#FF6B00]/40 rounded-xl p-3.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold text-white">Minha Carteira</span>
+                    {metrics.dailyPortfolioPct >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
+                    )}
+                  </div>
+                  <div className={`text-base font-bold ${metrics.dailyPortfolioPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {metrics.dailyPortfolioPct >= 0 ? '+' : ''}{metrics.dailyPortfolioPct.toFixed(2)}%
+                  </div>
+                  <div className="text-[11px] text-zinc-400 mt-0.5">
+                    {metrics.weightedDailyGainBRL >= 0 ? '+' : ''}{formatBRL(metrics.weightedDailyGainBRL)}
+                  </div>
+                </div>
+
+                {benchmarks.map((idx) => {
+                  const isPos = idx.changePct >= 0;
+                  const beatIndex = metrics.dailyPortfolioPct >= idx.changePct;
+                  return (
+                    <div
+                      key={idx.id}
+                      className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3.5 flex flex-col justify-between"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-bold text-zinc-200">{idx.name}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                            beatIndex
+                              ? 'bg-emerald-500/10 text-emerald-400'
+                              : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                        >
+                          {beatIndex ? 'Acima' : 'Abaixo'}
+                        </span>
+                      </div>
+                      <div className={`text-base font-bold ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {isPos ? '+' : ''}{idx.changePct.toFixed(2)}%
+                      </div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5">{idx.label}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3º BLOCO: GRÁFICO PRINCIPAL (PROVENTOS / PATRIMÔNIO COM 6M, 12M, TUDO) + ALOCAÇÃO */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                   <div>
                     <h2 className="text-base font-semibold text-white">
                       {overviewChartMode === 'dividends'
-                        ? 'Evolução de Proventos (12 Meses)'
-                        : 'Evolução do Patrimônio (12 Meses)'}
+                        ? 'Evolução de Proventos'
+                        : 'Evolução do Patrimônio'}
                     </h2>
                     <p className="text-xs text-zinc-400">
                       {overviewChartMode === 'dividends'
@@ -1210,28 +1201,32 @@ export default function App() {
                     </p>
                   </div>
 
-                  {/* Seletor entre Proventos e Patrimônio */}
-                  <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
-                    <button
-                      onClick={() => setOverviewChartMode('dividends')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        overviewChartMode === 'dividends'
-                          ? 'bg-[#FF6B00] text-white'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Proventos
-                    </button>
-                    <button
-                      onClick={() => setOverviewChartMode('patrimony')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        overviewChartMode === 'patrimony'
-                          ? 'bg-[#FF6B00] text-white'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Patrimônio
-                    </button>
+                  {/* Controles: Período (6M / 12M / Tudo) + Tipo (Proventos / Patrimônio) */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <TimeframeSelector value={currentRange} onChange={handleRangeChange} />
+
+                    <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                      <button
+                        onClick={() => setOverviewChartMode('dividends')}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          overviewChartMode === 'dividends'
+                            ? 'bg-[#FF6B00] text-white'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        Proventos
+                      </button>
+                      <button
+                        onClick={() => setOverviewChartMode('patrimony')}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          overviewChartMode === 'patrimony'
+                            ? 'bg-[#FF6B00] text-white'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        Patrimônio
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -1246,15 +1241,18 @@ export default function App() {
                       </span>
                     </div>
 
-                    <div className="h-64 flex items-end justify-between gap-1.5 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
-                      {chartData.map((item) => {
+                    <div className="h-64 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                      {filteredDividendsHistory.map((item, idx) => {
                         const recH = (item.recebido / maxChartVal) * 195;
                         const provH = (item.provisionado / maxChartVal) * 195;
                         const total = item.recebido + item.provisionado;
+                        const isAll = filteredDividendsHistory.length > 12;
+                        const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
                         return (
                           <div key={item.month} className="flex-1 flex flex-col items-center group relative">
-                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-9 bg-zinc-900 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
-                              {formatBRL(total)}
+                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-11 bg-zinc-900 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
+                              <span className="text-zinc-400 mr-1">{item.month}:</span>
+                              <strong className="text-white">{formatBRL(total)}</strong>
                             </div>
                             <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
                               {provH > 0 && (
@@ -1270,14 +1268,16 @@ export default function App() {
                                 />
                               )}
                             </div>
-                            <span className="text-[10px] sm:text-[11px] text-zinc-400 mt-2">{item.month}</span>
+                            <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap">
+                              {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
+                            </span>
                           </div>
                         );
                       })}
                     </div>
                   </>
                 ) : (
-                  <PatrimonyEvolutionChart history={patrimonyHistory} formatBRL={formatBRL} />
+                  <PatrimonyEvolutionChart history={filteredPatrimonyHistory} formatBRL={formatBRL} />
                 )}
               </div>
 
@@ -1480,9 +1480,49 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 3: PROVENTOS & AGENDA */}
+        {/* TAB 3: PROVENTOS & AGENDA (COM SELETOR 6M / 12M / TUDO) */}
         {activeTab === 'dividends' && (
           <div className="space-y-6">
+            {/* Gráfico de Proventos por Período */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 className="text-base font-semibold text-white">Histórico de Proventos Recebidos</h2>
+                  <p className="text-xs text-zinc-400">Escolha o horizonte de tempo para visualizar os recebimentos</p>
+                </div>
+                <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} />
+              </div>
+
+              <div className="h-56 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                {filteredDividendsHistory.map((item, idx) => {
+                  const recH = (item.recebido / maxChartVal) * 165;
+                  const provH = (item.provisionado / maxChartVal) * 165;
+                  const total = item.recebido + item.provisionado;
+                  const isAll = filteredDividendsHistory.length > 12;
+                  const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
+                  return (
+                    <div key={item.month} className="flex-1 flex flex-col items-center group relative">
+                      <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-10 bg-zinc-900 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
+                        <span className="text-zinc-400 mr-1">{item.month}:</span>
+                        <strong className="text-white">{formatBRL(total)}</strong>
+                      </div>
+                      <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
+                        {provH > 0 && (
+                          <div style={{ height: `${provH}px` }} className="w-full bg-[#FF6B00]" />
+                        )}
+                        {recH > 0 && (
+                          <div style={{ height: `${recH}px` }} className="w-full bg-emerald-500" />
+                        )}
+                      </div>
+                      <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap">
+                        {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-4 bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
               <div>
                 <h2 className="text-base font-semibold text-white">Agenda & Histórico de Pagamentos</h2>
@@ -1547,7 +1587,7 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 4: EVOLUÇÃO DO PATRIMÔNIO (AO LADO DE PROVENTOS) */}
+        {/* TAB 4: EVOLUÇÃO DO PATRIMÔNIO (COM SELETOR 6M / 12M / TUDO) */}
         {activeTab === 'patrimony' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1575,25 +1615,26 @@ export default function App() {
             </div>
 
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
-                  <h2 className="text-base font-semibold text-white">Curva de Crescimento Patrimonial (12 Meses)</h2>
+                  <h2 className="text-base font-semibold text-white">Curva de Crescimento Patrimonial</h2>
                   <p className="text-xs text-zinc-400">Linha laranja: Patrimônio de Mercado | Linha tracejada: Capital Investido</p>
                 </div>
+                <TimeframeSelector value={patrimonyRange} onChange={setPatrimonyRange} />
               </div>
-              <PatrimonyEvolutionChart history={patrimonyHistory} formatBRL={formatBRL} />
+              <PatrimonyEvolutionChart history={filteredPatrimonyHistory} formatBRL={formatBRL} />
             </div>
 
-            {/* Tabela de Evolução Mensal */}
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl overflow-hidden">
-              <div className="p-5 border-b border-zinc-800">
+              <div className="p-5 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-semibold text-white">Detalhamento Mensal do Patrimônio</h3>
+                <span className="text-xs text-zinc-400">{filteredPatrimonyHistory.length} meses exibidos</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
-                      <th className="py-3 px-4">Mês (2026)</th>
+                      <th className="py-3 px-4">Mês</th>
                       <th className="py-3 px-4 text-right">Capital Investido</th>
                       <th className="py-3 px-4 text-right">Patrimônio de Mercado</th>
                       <th className="py-3 px-4 text-right">Ganho de Capital</th>
@@ -1601,12 +1642,12 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60 text-sm">
-                    {patrimonyHistory.map((row) => {
+                    {filteredPatrimonyHistory.map((row) => {
                       const diff = row.patrimonio - row.investido;
                       const pct = row.investido > 0 ? (diff / row.investido) * 100 : 0;
                       return (
                         <tr key={row.month} className="hover:bg-zinc-800/30">
-                          <td className="py-3 px-4 font-semibold text-zinc-200">{row.month}/2026</td>
+                          <td className="py-3 px-4 font-semibold text-zinc-200">{row.month}</td>
                           <td className="py-3 px-4 text-right text-zinc-400">{formatBRL(row.investido)}</td>
                           <td className="py-3 px-4 text-right font-bold text-white">{formatBRL(row.patrimonio)}</td>
                           <td className={`py-3 px-4 text-right font-semibold ${diff >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
