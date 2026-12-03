@@ -1144,7 +1144,7 @@ export default function App() {
             {[
               { id: 'overview', label: 'Visão Geral', icon: PieChart },
               { id: 'portfolio', label: 'Carteira', icon: Wallet },
-              { id: 'dividends', label: 'Proventos', icon: Calendar },
+              { id: 'dividends', label: 'Proventos', icon: Calendar, badge: !isPro && 'Pro' },
               { id: 'patrimony', label: 'Patrimônio', icon: BarChart3, badge: !isPro && 'Pro' },
               { id: 'goals', label: 'Metas', icon: Target, badge: !isPro && 'Pro' },
               { id: 'simulator', label: 'Simulador', icon: Calculator },
@@ -1621,9 +1621,10 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 3: PROVENTOS & AGENDA (COM SELETOR 6M / 12M / TUDO) */}
+        {/* TAB 3: PROVENTOS & AGENDA (COM PAYWALL PRO E SELETOR 6M / 12M / TUDO) */}
         {activeTab === 'dividends' && (
-          <div className="space-y-6">
+          <div className="space-y-6 relative min-h-[500px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
