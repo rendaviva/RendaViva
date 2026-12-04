@@ -38,8 +38,15 @@ import {
   Bell,
   Search,
   Eye,
-  EyeOff
+  EyeOff,
+  User,
+  LogOut,
+  Users,
+  QrCode,
+  ExternalLink,
+  Cloud
 } from 'lucide-react';
+import { supabase, isSupabaseConfigured } from './lib/supabaseClient.js';
 
 const ASSET_CATEGORIES = [
   'FIIs',
@@ -453,9 +460,51 @@ export default function App() {
     return saved === 'true';
   });
 
-  // MODAL DE OFERTA DE ASSINATURA
+  // MODAL DE OFERTA DE ASSINATURA + PIX MERCADO PAGO + KIWIFY
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [billingPeriod, setBillingPeriod] = useState('monthly'); // 'monthly' | 'yearly'
+  const [pixCheckoutData, setPixCheckoutData] = useState(null);
+  const [isGeneratingPix, setIsGeneratingPix] = useState(false);
+  const [pixCopied, setPixCopied] = useState(false);
+
+  // AUTENTICAÇÃO DE CLIENTES (SUPABASE AUTH + PERFIL)
+  const ADMIN_EMAIL = String(import.meta.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com').toLowerCase().trim();
+  const KIWIFY_MONTHLY_URL = import.meta.env.VITE_KIWIFY_MONTHLY_URL || 'https://kiwify.com.br';
+  const KIWIFY_YEARLY_URL = import.meta.env.VITE_KIWIFY_YEARLY_URL || 'https://kiwify.com.br';
+
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('rendaviva_local_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [userProfile, setUserProfile] = useState(() => {
+    try {
+      const saved = localStorage.getItem('rendaviva_local_profile');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
+  const [authFullName, setAuthFullName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [cloudSyncStatus, setCloudSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'saved'
+
+  // PAINEL ADMIN DE CLIENTES
+  const [adminUsersList, setAdminUsersList] = useState([]);
+  const [adminLoadingUsers, setAdminLoadingUsers] = useState(false);
+  const [adminFilterPlan, setAdminFilterPlan] = useState('all'); // 'all' | 'pro' | 'free'
+
+  const isAdminUser = Boolean(
+    currentUser?.email && String(currentUser.email).toLowerCase().trim() === ADMIN_EMAIL
+  );
 
   // METAS EXCLUSIVAS PRO (RENDA PASSIVA & PATRIMÔNIO)
   const [incomeGoal, setIncomeGoal] = useState(() => {
@@ -1463,6 +1512,313 @@ export default function App() {
     localStorage.setItem('rendaviva_portfolio_cleared', String(portfolioCleared));
   }, [portfolioCleared]);
 
+  // Carrega perfil e carteira da nuvem quando o cliente entra
+  const loadCloudUserData = async (user) => {
+    if (!user || !isSupabaseConfigured || !supabase) return;
+    try {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (prof) {
+        setUserProfile(prof);
+        const proActive =
+          prof.plan === 'pro' &&
+          (!prof.plan_expires_at || new Date(prof.plan_expires_at) > new Date());
+        setIsPro(proActive);
+      }
+
+      const { data: port } = await supabase
+        .from('user_portfolios')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (port) {
+        if (Array.isArray(port.assets) && port.assets.length > 0) {
+          setAssets(port.assets);
+        }
+        if (Array.isArray(port.dividends) && port.dividends.length > 0) {
+          setDividends(port.dividends);
+        }
+        if (typeof port.income_goal === 'number') setIncomeGoal(port.income_goal);
+        if (typeof port.patrimony_goal === 'number') setPatrimonyGoal(port.patrimony_goal);
+        if (typeof port.goal_monthly_aporte === 'number') {
+          setGoalMonthlyAporte(port.goal_monthly_aporte);
+          setGoalMonthlyAporteInput(String(port.goal_monthly_aporte));
+        }
+      }
+    } catch {
+      // mantém dados locais se offline
+    }
+  };
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    supabase.auth.getSession().then(({ data }) => {
+      const sessionUser = data?.session?.user || null;
+      setCurrentUser(sessionUser);
+      if (sessionUser) {
+        loadCloudUserData(sessionUser);
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const sessionUser = session?.user || null;
+      setCurrentUser(sessionUser);
+      if (sessionUser) {
+        loadCloudUserData(sessionUser);
+      } else {
+        setUserProfile(null);
+        setIsPro(false);
+      }
+    });
+
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Salva alterações da carteira automaticamente no Supabase para clientes logados
+  useEffect(() => {
+    if (!currentUser || !isSupabaseConfigured || !supabase) return;
+    const timer = setTimeout(async () => {
+      try {
+        setCloudSyncStatus('syncing');
+        await supabase.from('user_portfolios').upsert(
+          {
+            user_id: currentUser.id,
+            assets,
+            dividends,
+            income_goal: incomeGoal,
+            patrimony_goal: patrimonyGoal,
+            goal_monthly_aporte: goalMonthlyAporte,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id' }
+        );
+        setCloudSyncStatus('saved');
+      } catch {
+        setCloudSyncStatus('idle');
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [currentUser, assets, dividends, incomeGoal, patrimonyGoal, goalMonthlyAporte]);
+
+  // Polling automático de aprovação do Pix Mercado Pago quando o QR Code está aberto
+  useEffect(() => {
+    if (!pixCheckoutData?.paymentId || isPro) return;
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/billing/mp-webhook?paymentId=${encodeURIComponent(pixCheckoutData.paymentId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.status === 'approved') {
+            setIsPro(true);
+            setPixCheckoutData(null);
+            setShowPlanModal(false);
+            if (currentUser) loadCloudUserData(currentUser);
+            setSyncMessage('Pagamento Pix aprovado! Seu plano RendaViva Pro foi liberado automaticamente.');
+            setTimeout(() => setSyncMessage(''), 7000);
+          }
+        }
+      } catch {
+        // tenta novamente no próximo ciclo
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pixCheckoutData, isPro, currentUser]);
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
+    const cleanEmail = authEmail.trim().toLowerCase();
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        if (authMode === 'signup') {
+          const { data, error } = await supabase.auth.signUp({
+            email: cleanEmail,
+            password: authPassword,
+            options: {
+              data: { full_name: authFullName.trim() || cleanEmail.split('@')[0] }
+            }
+          });
+          if (error) throw error;
+          if (data?.user) {
+            setCurrentUser(data.user);
+            setShowAuthModal(false);
+            setSyncMessage('Conta criada com sucesso! Você iniciou no plano Gratuito.');
+            setTimeout(() => setSyncMessage(''), 5000);
+          }
+        } else {
+          const { data, error } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password: authPassword
+          });
+          if (error) throw error;
+          if (data?.user) {
+            setCurrentUser(data.user);
+            await loadCloudUserData(data.user);
+            setShowAuthModal(false);
+            setSyncMessage(`Bem-vindo(a) de volta, ${data.user.user_metadata?.full_name || cleanEmail}!`);
+            setTimeout(() => setSyncMessage(''), 4500);
+          }
+        }
+      } catch (err) {
+        setAuthError(err.message || 'Erro ao autenticar cliente.');
+      } finally {
+        setAuthLoading(false);
+      }
+      return;
+    }
+
+    // Modo local (quando variáveis do Supabase ainda não foram configuradas na Vercel)
+    const localUser = {
+      id: `local-${cleanEmail}`,
+      email: cleanEmail,
+      user_metadata: { full_name: authFullName.trim() || cleanEmail.split('@')[0] }
+    };
+    const localProf = {
+      id: localUser.id,
+      email: cleanEmail,
+      full_name: localUser.user_metadata.full_name,
+      plan: isPro ? 'pro' : 'free',
+      subscription_status: isPro ? 'active' : 'inactive'
+    };
+    localStorage.setItem('rendaviva_local_user', JSON.stringify(localUser));
+    localStorage.setItem('rendaviva_local_profile', JSON.stringify(localProf));
+    setCurrentUser(localUser);
+    setUserProfile(localProf);
+    setAuthLoading(false);
+    setShowAuthModal(false);
+    setSyncMessage(
+      authMode === 'signup'
+        ? 'Cadastro local criado! Conecte o Supabase na Vercel para sincronizar na nuvem.'
+        : 'Sessão iniciada! Conecte o Supabase na Vercel para sincronizar na nuvem.'
+    );
+    setTimeout(() => setSyncMessage(''), 5500);
+  };
+
+  const handleSignOutClient = async () => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
+    localStorage.removeItem('rendaviva_local_user');
+    localStorage.removeItem('rendaviva_local_profile');
+    setCurrentUser(null);
+    setUserProfile(null);
+    setIsPro(false);
+    if (activeTab === 'admin') setActiveTab('overview');
+    setSyncMessage('Você saiu da sua conta.');
+    setTimeout(() => setSyncMessage(''), 3500);
+  };
+
+  const handleGenerateMercadoPagoPix = async () => {
+    if (!currentUser) {
+      setShowPlanModal(false);
+      setAuthMode('signup');
+      setShowAuthModal(true);
+      setSyncMessage('Crie sua conta ou faça login antes de gerar o Pix do plano Pro.');
+      setTimeout(() => setSyncMessage(''), 5000);
+      return;
+    }
+
+    setIsGeneratingPix(true);
+    setPixCheckoutData(null);
+    try {
+      const res = await fetch('/api/billing/mp-pix', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUser.id,
+          email: currentUser.email,
+          fullName: userProfile?.full_name || currentUser.user_metadata?.full_name || '',
+          period: billingPeriod
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSyncMessage(data.error || 'Não foi possível gerar o Pix agora.');
+        setTimeout(() => setSyncMessage(''), 5500);
+      } else {
+        setPixCheckoutData(data);
+      }
+    } catch {
+      setSyncMessage('Erro de conexão ao gerar cobrança Pix no Mercado Pago.');
+      setTimeout(() => setSyncMessage(''), 5000);
+    } finally {
+      setIsGeneratingPix(false);
+    }
+  };
+
+  const loadAdminUsers = async () => {
+    if (!isAdminUser) return;
+    setAdminLoadingUsers(true);
+    try {
+      const res = await fetch('/api/admin/users', {
+        headers: { 'x-admin-email': currentUser.email }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminUsersList(data.users || []);
+      }
+    } catch {
+      // ignora se sem backend
+    } finally {
+      setAdminLoadingUsers(false);
+    }
+  };
+
+  const handleAdminToggleUserPlan = async (targetUserId, newPlan) => {
+    if (!isAdminUser) return;
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-email': currentUser.email
+        },
+        body: JSON.stringify({ userId: targetUserId, plan: newPlan })
+      });
+      if (res.ok) {
+        setAdminUsersList((prev) =>
+          prev.map((u) =>
+            u.id === targetUserId
+              ? {
+                  ...u,
+                  plan: newPlan,
+                  subscription_status: newPlan === 'pro' ? 'active' : 'inactive',
+                  payment_provider: newPlan === 'pro' ? 'manual_admin' : null
+                }
+              : u
+          )
+        );
+        if (currentUser?.id === targetUserId) {
+          setIsPro(newPlan === 'pro');
+        }
+        setSyncMessage(`Plano do cliente atualizado para ${newPlan.toUpperCase()}!`);
+        setTimeout(() => setSyncMessage(''), 4000);
+      }
+    } catch {
+      setSyncMessage('Erro ao atualizar plano do cliente.');
+      setTimeout(() => setSyncMessage(''), 4000);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'admin' && isAdminUser) {
+      loadAdminUsers();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, isAdminUser]);
+
   const handleCategoryChangeInModal = (cat) => {
     const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit', 'Bonds'].includes(cat);
     const isFixed = FIXED_INCOME_CATEGORIES.includes(cat);
@@ -2392,8 +2748,46 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <RendaVivaLogo isPro={isPro} />
 
-          {/* Ações Rápidas: Cotações B3, Backup, Câmbio & Botão Pro */}
+          {/* Ações Rápidas: Conta do Cliente, Plano Pro, B3 & Índices */}
           <div className="flex items-center gap-2 flex-wrap">
+            {currentUser ? (
+              <div className="flex items-center gap-1.5 bg-[#161920] border border-zinc-800 rounded-xl px-2.5 py-1.5 text-xs">
+                <User className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
+                <span className="font-semibold text-zinc-200 max-w-[110px] truncate">
+                  {userProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0]}
+                </span>
+                {isSupabaseConfigured && (
+                  <Cloud
+                    className={`w-3.5 h-3.5 ${
+                      cloudSyncStatus === 'syncing' ? 'text-amber-400 animate-pulse' : 'text-emerald-400'
+                    }`}
+                    title="Carteira sincronizada na nuvem"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={handleSignOutClient}
+                  className="text-zinc-400 hover:text-rose-400 ml-1 cursor-pointer"
+                  title="Sair da conta"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                  setShowAuthModal(true);
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer"
+              >
+                <User className="w-3.5 h-3.5 text-[#FF6B00]" />
+                <span>Entrar / Criar Conta</span>
+              </button>
+            )}
+
             {!isPro ? (
               <button
                 onClick={() => setShowPlanModal(true)}
@@ -2580,7 +2974,8 @@ export default function App() {
               { id: 'goals', label: 'Metas', icon: Target, badge: !isPro && 'Pro' },
               { id: 'simulator', label: 'Simulador', icon: Calculator, badge: !isPro && 'Pro' },
               { id: 'valuation', label: 'Análise de Ações', icon: Search, badge: !isPro && 'Pro' },
-              { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' }
+              { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' },
+              ...(isAdminUser ? [{ id: 'admin', label: 'Clientes (Admin)', icon: Users }] : [])
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -4485,6 +4880,137 @@ export default function App() {
             </div>
           </div>
         )}
+        {/* TAB 8: PAINEL ADMIN DE CLIENTES (RESTRITO AO ADMINISTRADOR) */}
+        {activeTab === 'admin' && isAdminUser && (
+          <div className="space-y-6">
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/30 flex items-center justify-center">
+                  <Users className="w-5 h-5 text-[#FF6B00]" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-white">Gestão de Clientes — RendaViva</h2>
+                  <p className="text-xs text-zinc-400">
+                    Controle de cadastros, assinantes Pro (Pix Mercado Pago / Kiwify) e contas Gratuitas
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="inline-flex bg-zinc-900 p-1 rounded-xl border border-zinc-800 text-xs">
+                  {[
+                    { id: 'all', label: `Todos (${adminUsersList.length})` },
+                    { id: 'pro', label: `Pro (${adminUsersList.filter((u) => u.plan === 'pro').length})` },
+                    { id: 'free', label: `Gratuito (${adminUsersList.filter((u) => u.plan !== 'pro').length})` }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setAdminFilterPlan(f.id)}
+                      className={`px-3 py-1 rounded-lg font-semibold cursor-pointer ${
+                        adminFilterPlan === f.id ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={loadAdminUsers}
+                  disabled={adminLoadingUsers}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${adminLoadingUsers ? 'animate-spin' : ''}`} />
+                  <span>Atualizar</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
+                      <th className="py-3.5 px-4">Cliente</th>
+                      <th className="py-3.5 px-4">Plano</th>
+                      <th className="py-3.5 px-4">Origem Pagamento</th>
+                      <th className="py-3.5 px-4">Validade</th>
+                      <th className="py-3.5 px-4 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/60 text-sm">
+                    {adminUsersList.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="py-10 px-4 text-center text-xs text-zinc-400">
+                          {adminLoadingUsers
+                            ? 'Carregando base de clientes...'
+                            : 'Nenhum cliente encontrado ainda (ou configure SUPABASE_SERVICE_ROLE_KEY na Vercel).'}
+                        </td>
+                      </tr>
+                    ) : (
+                      adminUsersList
+                        .filter((u) =>
+                          adminFilterPlan === 'all'
+                            ? true
+                            : adminFilterPlan === 'pro'
+                            ? u.plan === 'pro'
+                            : u.plan !== 'pro'
+                        )
+                        .map((client) => (
+                          <tr key={client.id} className="hover:bg-zinc-800/30">
+                            <td className="py-3.5 px-4">
+                              <div className="font-bold text-white">{client.full_name || 'Cliente'}</div>
+                              <div className="text-xs text-zinc-400">{client.email}</div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-xs font-extrabold uppercase ${
+                                  client.plan === 'pro'
+                                    ? 'bg-[#FF6B00]/20 text-[#FF6B00] border border-[#FF6B00]/40'
+                                    : 'bg-zinc-800 text-zinc-300'
+                                }`}
+                              >
+                                {client.plan === 'pro' ? 'Pro' : 'Gratuito'}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-xs text-zinc-300">
+                              {client.payment_provider || 'Cadastro Gratuito'}
+                            </td>
+                            <td className="py-3.5 px-4 text-xs text-zinc-400">
+                              {client.plan_expires_at
+                                ? new Date(client.plan_expires_at).toLocaleDateString('pt-BR')
+                                : '—'}
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              {client.plan === 'pro' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminToggleUserPlan(client.id, 'free')}
+                                  className="px-3 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer"
+                                >
+                                  Mudar p/ Gratuito
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminToggleUserPlan(client.id, 'pro')}
+                                  className="px-3 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 text-xs font-semibold cursor-pointer"
+                                >
+                                  Liberar Pro
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* RODAPÉ OFICIAL */}
@@ -4745,22 +5271,77 @@ export default function App() {
                       </p>
                     </div>
 
-                    <div className="w-full flex flex-col gap-2">
-                      <button
-                        onClick={() => {
-                          setIsPro(true);
-                          setShowPlanModal(false);
-                          setSyncMessage('Assinatura ativada com sucesso! Bem-vindo ao RendaViva Pro!');
-                          setTimeout(() => setSyncMessage(''), 6000);
-                        }}
-                        className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:brightness-110 font-bold text-sm text-white shadow-xl shadow-[#FF6B00]/25 transition-all cursor-pointer"
-                      >
-                        <CreditCard className="w-4 h-4" />
-                        Ativar Plano Pro (Demonstração)
-                      </button>
+                    <div className="w-full flex flex-col gap-2.5">
+                      {!currentUser && (
+                        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-center text-xs text-amber-200">
+                          Crie sua conta gratuita primeiro para vincular sua assinatura Pro ao seu e-mail.
+                        </div>
+                      )}
 
                       <button
-                        onClick={() => setShowPlanModal(false)}
+                        type="button"
+                        disabled={isGeneratingPix}
+                        onClick={handleGenerateMercadoPagoPix}
+                        className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:brightness-110 font-bold text-sm text-white shadow-xl shadow-[#FF6B00]/25 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <QrCode className="w-4 h-4" />
+                        {isGeneratingPix
+                          ? 'Gerando QR Code Pix...'
+                          : `Pagar via Pix Instantâneo (${billingPeriod === 'monthly' ? 'R$ 19,90' : 'R$ 149,90'})`}
+                      </button>
+
+                      {pixCheckoutData && (
+                        <div className="bg-[#0F1115] border border-emerald-500/40 rounded-2xl p-4 text-center space-y-3">
+                          <div className="text-xs font-bold text-emerald-400">
+                            Escaneie o QR Code Pix (Mercado Pago) — Liberação Automática
+                          </div>
+                          {pixCheckoutData.qrCodeBase64 && (
+                            <img
+                              src={`data:image/png;base64,${pixCheckoutData.qrCodeBase64}`}
+                              alt="QR Code Pix RendaViva Pro"
+                              className="w-44 h-44 mx-auto rounded-xl bg-white p-2"
+                            />
+                          )}
+                          {pixCheckoutData.qrCode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(pixCheckoutData.qrCode);
+                                setPixCopied(true);
+                                setTimeout(() => setPixCopied(false), 2500);
+                              }}
+                              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              {pixCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                              <span>{pixCopied ? 'Código Pix Copiado!' : 'Copiar Código Pix Copia e Cola'}</span>
+                            </button>
+                          )}
+                          <p className="text-[11px] text-zinc-400">
+                            Aguardando confirmação do banco... Assim que pagar, esta tela desbloqueia sozinha.
+                          </p>
+                        </div>
+                      )}
+
+                      <a
+                        href={
+                          billingPeriod === 'monthly'
+                            ? `${KIWIFY_MONTHLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
+                            : `${KIWIFY_YEARLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 font-bold text-xs text-zinc-200 transition-colors"
+                      >
+                        <CreditCard className="w-4 h-4 text-[#FF6B00]" />
+                        <span>Assinar no Cartão ou Pix via Kiwify</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+                      </a>
+
+                      <button
+                        onClick={() => {
+                          setPixCheckoutData(null);
+                          setShowPlanModal(false);
+                        }}
                         className="text-xs text-zinc-500 hover:text-zinc-400 underline py-1 cursor-pointer"
                       >
                         Permanecer na Versão Gratuita
@@ -5212,6 +5793,122 @@ export default function App() {
                   Salvar Alterações
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CADASTRO E LOGIN DE CLIENTES */}
+      {showAuthModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 flex items-center justify-center">
+                  <User className="w-4 h-4 text-[#FF6B00]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    {authMode === 'login' ? 'Entrar no RendaViva' : 'Criar Conta Gratuita'}
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Salve sua carteira na nuvem e gerencie seu plano
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 bg-[#0F1115] p-1 rounded-xl border border-zinc-800 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+                className={`py-2 rounded-lg font-bold cursor-pointer ${
+                  authMode === 'login' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Já tenho conta
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setAuthError('');
+                }}
+                className={`py-2 rounded-lg font-bold cursor-pointer ${
+                  authMode === 'signup' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Criar Conta
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+              {authMode === 'signup' && (
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nome completo</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Seu nome"
+                    value={authFullName}
+                    onChange={(e) => setAuthFullName(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">E-mail</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="seuemail@exemplo.com"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Senha</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Mínimo 6 caracteres"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                />
+              </div>
+
+              {authError && (
+                <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
+                  {authError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full py-3 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 cursor-pointer disabled:opacity-50"
+              >
+                {authLoading
+                  ? 'Aguarde...'
+                  : authMode === 'login'
+                  ? 'Entrar na Minha Conta'
+                  : 'Cadastrar no Plano Gratuito'}
+              </button>
             </form>
           </div>
         </div>
