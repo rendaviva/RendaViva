@@ -1430,29 +1430,69 @@ export default function App() {
     }));
   };
 
-  // Atualizar cotações reais da B3 + variação diária + índices via Brapi API (com fallback Yahoo Finance)
+  // Integração B3 (RendaViva: cotações + proventos) — Exclusivo para assinantes Pro
   const syncB3Quotes = async () => {
+    if (!isPro) {
+      setShowPlanModal(true);
+      return;
+    }
+
     const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'FiAgro' || a.category === 'Ações BR');
     setIsSyncingQuotes(true);
     setSyncMessage('');
     let updatedCount = 0;
+    let dividendsSynced = 0;
 
     try {
       const updatedMap = {};
+      const newProvisionedDivs = [];
 
       for (const asset of brAssets) {
         let gotQuote = false;
         try {
-          const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}`);
+          const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}?dividends=true`);
           if (res.ok) {
             const data = await res.json();
             const quote = data?.results?.[0];
             if (quote && typeof quote.regularMarketPrice === 'number' && quote.regularMarketPrice > 0) {
+              let latestDivPerShare = asset.lastDiv;
+              const cashDivs = quote?.dividendsData?.cashDividends;
+              if (Array.isArray(cashDivs) && cashDivs.length > 0) {
+                const candidateDiv = cashDivs[0]?.rate ?? cashDivs[0]?.value;
+                if (typeof candidateDiv === 'number' && candidateDiv > 0) {
+                  latestDivPerShare = Number(candidateDiv.toFixed(4));
+                  const payRaw = String(cashDivs[0]?.paymentDate || cashDivs[0]?.lastDate || '');
+                  const cleanDate = /^\d{4}-\d{2}-\d{2}/.test(payRaw)
+                    ? payRaw.slice(0, 10)
+                    : `2026-12-${String(asset.payDay || 15).padStart(2, '0')}`;
+                  const totalDivAmount = Number((asset.qty * latestDivPerShare).toFixed(2));
+                  if (totalDivAmount > 0) {
+                    newProvisionedDivs.push({
+                      id: Date.now() + dividendsSynced + Math.floor(Math.random() * 1000),
+                      ticker: asset.ticker,
+                      category: asset.category,
+                      currency: asset.currency || 'BRL',
+                      date: cleanDate,
+                      amount: totalDivAmount,
+                      status: 'Provisionado',
+                      type:
+                        asset.category === 'FIIs' || asset.category === 'FiAgro'
+                          ? 'Rendimento'
+                          : String(cashDivs[0]?.label || '').toUpperCase().includes('JCP')
+                          ? 'JCP'
+                          : 'Dividendo'
+                    });
+                    dividendsSynced++;
+                  }
+                }
+              }
+
               updatedMap[asset.ticker] = {
                 price: Number(quote.regularMarketPrice.toFixed(2)),
                 changePct: typeof quote.regularMarketChangePercent === 'number'
                   ? Number(quote.regularMarketChangePercent.toFixed(2))
                   : asset.dailyChangePct,
+                lastDiv: latestDivPerShare,
                 name: quote.shortName || quote.longName || asset.name
               };
               updatedCount++;
@@ -1482,6 +1522,7 @@ export default function App() {
                 updatedMap[asset.ticker] = {
                   price: Number(price.toFixed(2)),
                   changePct: pct,
+                  lastDiv: asset.lastDiv,
                   name: meta?.shortName || asset.name
                 };
                 updatedCount++;
@@ -1509,6 +1550,7 @@ export default function App() {
               updatedMap['BTC'] = {
                 price: bid,
                 changePct: Number(pct.toFixed(2)),
+                lastDiv: 0,
                 name: 'Bitcoin'
               };
             }
@@ -1526,17 +1568,36 @@ export default function App() {
                   ...a,
                   currentPrice: updatedMap[a.ticker].price,
                   dailyChangePct: updatedMap[a.ticker].changePct,
+                  lastDiv:
+                    typeof updatedMap[a.ticker].lastDiv === 'number' && updatedMap[a.ticker].lastDiv > 0
+                      ? updatedMap[a.ticker].lastDiv
+                      : a.lastDiv,
                   name: updatedMap[a.ticker].name
                 }
               : a
           )
         );
-        setSyncMessage(`Cotações e variação diária atualizadas (${updatedCount} ativo(s) da B3)!`);
+      }
+
+      if (newProvisionedDivs.length > 0) {
+        setDividends((prev) => {
+          const existingKeys = new Set(prev.map((d) => `${d.ticker}|${d.date}|${Number(d.amount).toFixed(2)}`));
+          const uniqueNew = newProvisionedDivs.filter(
+            (item) => !existingKeys.has(`${item.ticker}|${item.date}|${Number(item.amount).toFixed(2)}`)
+          );
+          return uniqueNew.length > 0 ? [...uniqueNew, ...prev] : prev;
+        });
+      }
+
+      if (updatedCount > 0 || updatedMap['BTC']) {
+        setSyncMessage(
+          `RendaViva B3 sincronizada (${updatedCount} ativo(s) e ${dividendsSynced} provento(s) atualizado(s))!`
+        );
       } else {
-        setSyncMessage('Não foi possível obter cotações agora. Configure seu token gratuito Brapi ou tente mais tarde.');
+        setSyncMessage('Não foi possível obter dados da B3 agora. Tente novamente em instantes.');
       }
     } catch {
-      setSyncMessage('Erro de conexão ao buscar cotações.');
+      setSyncMessage('Erro de conexão ao sincronizar com a B3.');
     } finally {
       setIsSyncingQuotes(false);
       setTimeout(() => setSyncMessage(''), 5000);
@@ -2150,10 +2211,19 @@ export default function App() {
               onClick={syncB3Quotes}
               disabled={isSyncingQuotes}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-xs font-semibold text-[#FF6B00] transition-colors cursor-pointer disabled:opacity-50"
-              title="Atualizar cotações da B3 via Brapi"
+              title={isPro ? 'Sincronizar RendaViva B3 (Cotações e Proventos)' : 'Recurso exclusivo RendaViva Pro'}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingQuotes ? 'animate-spin' : ''}`} />
-              <span>{isSyncingQuotes ? 'Atualizando...' : 'Cotações B3'}</span>
+              {isPro ? (
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingQuotes ? 'animate-spin' : ''}`} />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+              <span>{isSyncingQuotes ? 'Sincronizando B3...' : 'RendaViva B3'}</span>
+              {!isPro && (
+                <span className="text-[9px] bg-gradient-to-r from-amber-500 to-[#FF6B00] text-white font-extrabold px-1.5 py-0.2 rounded-full">
+                  Pro
+                </span>
+              )}
             </button>
 
 
