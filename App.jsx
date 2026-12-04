@@ -512,8 +512,6 @@ export default function App() {
     return saved ? parseFloat(saved) : 0.52;
   });
 
-  const [brapiToken, setBrapiToken] = useState(() => localStorage.getItem('rendaviva_brapi_token') || '');
-  const [showTokenModal, setShowTokenModal] = useState(false);
   const [isSyncingQuotes, setIsSyncingQuotes] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
@@ -761,8 +759,7 @@ export default function App() {
 
     // Fonte 1: brapi.dev
     try {
-      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
-      const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(upper)}${tokenParam}`);
+      const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(upper)}`);
       if (res.ok) {
         const data = await res.json();
         const q = data?.results?.[0];
@@ -880,9 +877,8 @@ export default function App() {
 
     // 2. Consulta brapi.dev com módulos fundamentalistas
     try {
-      const tokenQuery = brapiToken.trim() ? `&token=${encodeURIComponent(brapiToken.trim())}` : '';
       const res = await fetch(
-        `https://brapi.dev/api/quote/${encodeURIComponent(clean)}?fundamental=true&modules=summaryProfile,financialData,defaultKeyStatistics${tokenQuery}`
+        `https://brapi.dev/api/quote/${encodeURIComponent(clean)}?fundamental=true&modules=summaryProfile,financialData,defaultKeyStatistics`
       );
       if (res.ok) {
         const data = await res.json();
@@ -1029,9 +1025,8 @@ export default function App() {
     let resolvedDiv = fallbackDiv;
 
     try {
-      const tokenQuery = brapiToken.trim() ? `&token=${encodeURIComponent(brapiToken.trim())}` : '';
       const res = await fetch(
-        `https://brapi.dev/api/quote/${encodeURIComponent(clean)}?dividends=true${tokenQuery}`
+        `https://brapi.dev/api/quote/${encodeURIComponent(clean)}?dividends=true`
       );
       if (res.ok) {
         const data = await res.json();
@@ -1159,8 +1154,7 @@ export default function App() {
     }
 
     try {
-      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
-      const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP${tokenParam}`);
+      const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP`);
       if (ibovRes.ok) {
         const ibovData = await ibovRes.json();
         const q = ibovData?.results?.[0];
@@ -1297,8 +1291,7 @@ export default function App() {
 
     if (!sp500Ok) {
       try {
-        const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
-        const spBrapi = await fetch(`https://brapi.dev/api/quote/%5EGSPC${tokenParam}`);
+          const spBrapi = await fetch(`https://brapi.dev/api/quote/%5EGSPC`);
         if (spBrapi.ok) {
           const spData = await spBrapi.json();
           const q = spData?.results?.[0];
@@ -1403,10 +1396,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('rendaviva_brapi_token', brapiToken);
-  }, [brapiToken]);
-
-  useEffect(() => {
     localStorage.setItem('rendaviva_benchmarks', JSON.stringify(benchmarks));
   }, [benchmarks]);
   
@@ -1449,13 +1438,12 @@ export default function App() {
     let updatedCount = 0;
 
     try {
-      const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
       const updatedMap = {};
 
       for (const asset of brAssets) {
         let gotQuote = false;
         try {
-          const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}${tokenParam}`);
+          const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(asset.ticker)}`);
           if (res.ok) {
             const data = await res.json();
             const quote = data?.results?.[0];
@@ -2166,14 +2154,6 @@ export default function App() {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingQuotes ? 'animate-spin' : ''}`} />
               <span>{isSyncingQuotes ? 'Atualizando...' : 'Cotações B3'}</span>
-            </button>
-
-            <button
-              onClick={() => setShowTokenModal(true)}
-              className="p-1.5 rounded-xl bg-[#161920] border border-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
-              title="Configurar Token Brapi"
-            >
-              <Key className="w-4 h-4" />
             </button>
 
 
@@ -3558,80 +3538,7 @@ export default function App() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 bg-zinc-900/60 border border-zinc-800 rounded-xl p-3.5">
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Ticker do FII</label>
-                  <input
-                    type="text"
-                    value={simCustomOverride.ticker}
-                    onChange={(e) => {
-                      const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                      const matchedFii = fiiAssets.find((item) => item.ticker === val);
-                      const fallbackFii = FII_FALLBACK_DIVS[val];
-                      const nextDiv = matchedFii?.lastDiv > 0 ? matchedFii.lastDiv : fallbackFii?.lastDiv;
-                      const nextPrice = matchedFii?.currentPrice > 0 ? matchedFii.currentPrice : fallbackFii?.price;
-                      setSimUserEditedDiv(false);
-                      setSimCustomOverride((prev) => ({
-                        ...prev,
-                        ticker: val,
-                        lastDiv: nextDiv !== undefined ? String(nextDiv) : prev.lastDiv,
-                        price: nextPrice !== undefined ? String(nextPrice) : prev.price
-                      }));
-                      if (/^[A-Z]{4}11$/.test(val)) {
-                        fetchAutoFiiDividend(val, nextPrice || 100, nextDiv || 0.85, true);
-                      }
-                    }}
-                    placeholder="Ex: MXRF11"
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-white uppercase focus:outline-none focus:border-[#FF6B00]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-emerald-400 font-semibold mb-1">
-                    Dividendo / Cota (R$)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="0.10"
-                    value={simCustomOverride.lastDiv}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/[^0-9.,]/g, '');
-                      setSimUserEditedDiv(true);
-                      setSimCustomOverride((prev) => ({ ...prev, lastDiv: val }));
-                    }}
-                    className="w-full bg-zinc-950 border border-emerald-500/40 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-emerald-400 focus:outline-none focus:border-[#FF6B00]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">
-                    Preço da Cota (R$)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={simCustomOverride.price}
-                    onChange={(e) =>
-                      setSimCustomOverride((prev) => ({ ...prev, price: e.target.value }))
-                    }
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-[#FF6B00]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-zinc-400 mb-1">Cotas Iniciais</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={simCustomOverride.qty}
-                    onChange={(e) =>
-                      setSimCustomOverride((prev) => ({ ...prev, qty: e.target.value }))
-                    }
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-[#FF6B00]"
-                  />
-                </div>
-              </div>
-              <p className="text-[11px] text-zinc-400 -mt-2">
-                O dividendo por cota é preenchido automaticamente ao escolher ou digitar um FII (com ajuste livre caso queira testar outro cenário).
-              </p>
+
 
               <div>
                 <label className="block text-xs text-zinc-400 mb-1.5">
@@ -4403,37 +4310,6 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL: TOKEN BRAPI */}
-      {showTokenModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-white">Token Gratuito Brapi (B3)</h3>
-              <button onClick={() => setShowTokenModal(false)} className="text-zinc-400 hover:text-white cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Alguns tickers da B3 exigem uma chave gratuita da <strong>brapi.dev</strong>. Crie sua conta grátis em brapi.dev, copie o token e cole abaixo (opcional):
-            </p>
-            <input
-              placeholder="Cole seu token Brapi aqui..."
-              value={brapiToken}
-              onChange={(e) => setBrapiToken(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setShowTokenModal(false)}
-                className="px-4 py-2 rounded-xl bg-[#FF6B00] text-xs font-semibold text-white cursor-pointer"
-              >
-                Salvar Token
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* MODAL: NOVO ATIVO */}
       {showAddAssetModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -4480,8 +4356,7 @@ export default function App() {
                         }));
                       }
                       try {
-                        const tokenParam = brapiToken.trim() ? `?token=${encodeURIComponent(brapiToken.trim())}` : '';
-                        const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(clean)}${tokenParam}`);
+                                          const res = await fetch(`https://brapi.dev/api/quote/${encodeURIComponent(clean)}`);
                         if (res.ok) {
                           const data = await res.json();
                           const q = data?.results?.[0];
