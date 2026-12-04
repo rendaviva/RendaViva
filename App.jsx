@@ -1026,14 +1026,15 @@ export default function App() {
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
   const [yearsSim, setYearsSim] = useState(10);
   const FII_FALLBACK_DIVS = {
+    ALZR11: { price: 9.75, lastDiv: 0.085, name: 'Alianza Trust Renda Imobiliária FII' },
+    KNCR11: { price: 104.61, lastDiv: 1.00, name: 'Kinea Rendimentos Imobiliários FII' },
+    BTLG11: { price: 98.50, lastDiv: 0.81, name: 'BTG Pactual Logística FII' },
     MXRF11: { price: 10.12, lastDiv: 0.10, name: 'Maxi Renda FII' },
     HGLG11: { price: 162.90, lastDiv: 1.10, name: 'CSHG Logística FII' },
     XPML11: { price: 108.50, lastDiv: 0.92, name: 'XP Malls FII' },
     XPLG11: { price: 104.20, lastDiv: 0.78, name: 'XP Log FII' },
-    KNCR11: { price: 102.40, lastDiv: 0.95, name: 'Kinea Rendimentos Imobiliários FII' },
     HGBS11: { price: 224.00, lastDiv: 1.85, name: 'Hedge Brasil Shopping FII' },
-    VISC11: { price: 118.60, lastDiv: 0.96, name: 'Vinci Shopping Centers FII' },
-    BTLG11: { price: 99.80, lastDiv: 0.76, name: 'BTG Pactual Logística FII' }
+    VISC11: { price: 118.60, lastDiv: 0.96, name: 'Vinci Shopping Centers FII' }
   };
 
   const [simCustomOverride, setSimCustomOverride] = useState({
@@ -1105,7 +1106,8 @@ export default function App() {
       };
 
     const preset = FII_FALLBACK_DIVS[found.ticker];
-    const autoDiv = found.lastDiv > 0 ? found.lastDiv : (preset?.lastDiv ?? 0.10);
+    const hasCustomRealDiv = found.lastDiv > 0 && !(found.lastDiv === 0.10 && found.ticker !== 'MXRF11');
+    const autoDiv = hasCustomRealDiv ? found.lastDiv : (preset?.lastDiv ?? 0.085);
     const autoPrice = found.currentPrice > 0 ? found.currentPrice : (preset?.price ?? 10.0);
 
     setSimUserEditedDiv(false);
@@ -2250,17 +2252,29 @@ export default function App() {
     : assets.filter((a) => a.category === categoryFilter);
 
   // Simulador Magic Number & Bola de Neve — Exclusivo para FIIs com dividendo automático
-  const baseSimAsset = fiiAssets.find((a) => a.ticker === selectedSimTicker) || fiiAssets[0] || {
-    ticker: 'MXRF11',
-    name: 'Maxi Renda FII',
-    category: 'FIIs',
-    currency: 'BRL',
-    qty: 100,
-    avgPrice: 10.12,
-    currentPrice: 10.12,
-    lastDiv: 0.10,
-    payDay: 14
-  };
+  const baseSimAsset = (() => {
+    const found = fiiAssets.find((a) => a.ticker === selectedSimTicker) || fiiAssets[0];
+    if (found) {
+      const preset = FII_FALLBACK_DIVS[found.ticker];
+      const hasCustomRealDiv = found.lastDiv > 0 && !(found.lastDiv === 0.10 && found.ticker !== 'MXRF11');
+      return {
+        ...found,
+        currentPrice: found.currentPrice > 0 ? found.currentPrice : (preset?.price ?? 10.0),
+        lastDiv: hasCustomRealDiv ? found.lastDiv : (preset?.lastDiv ?? 0.085)
+      };
+    }
+    return {
+      ticker: 'ALZR11',
+      name: 'Alianza Trust Renda Imobiliária FII',
+      category: 'FIIs',
+      currency: 'BRL',
+      qty: 100,
+      avgPrice: 9.75,
+      currentPrice: 9.75,
+      lastDiv: 0.085,
+      payDay: 25
+    };
+  })();
 
   const simAsset = useMemo(() => {
     const parsedPrice = parseFloat(String(simCustomOverride.price).replace(',', '.'));
@@ -3778,22 +3792,85 @@ export default function App() {
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs text-zinc-400">Selecionar FII (Somente FIIs)</label>
+                  <label className="text-xs text-zinc-400">Selecionar FII e Dividendo/Cota</label>
                   <span className="text-[10px] font-semibold text-[#FF6B00] bg-[#FF6B00]/10 px-2 py-0.5 rounded">
                     Exclusivo FIIs
                   </span>
                 </div>
-                <select
-                  value={selectedSimTicker}
-                  onChange={(e) => setSelectedSimTicker(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                >
-                  {(fiiAssets.length > 0 ? fiiAssets : [{ id: 'mxrf11', ticker: 'MXRF11', lastDiv: 0.10, currency: 'BRL' }]).map((a) => (
-                    <option key={a.id} value={a.ticker}>
-                      {a.ticker} — FII ({formatCurrency(a.lastDiv || 0.10, a.currency || 'BRL')}/cota)
-                    </option>
-                  ))}
-                </select>
+                <div className="grid grid-cols-12 gap-2">
+                  <select
+                    value={selectedSimTicker}
+                    onChange={(e) => setSelectedSimTicker(e.target.value)}
+                    className="col-span-7 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    {(fiiAssets.length > 0
+                      ? fiiAssets
+                      : [
+                          { id: 'alzr11', ticker: 'ALZR11', lastDiv: 0.085, currency: 'BRL' },
+                          { id: 'kncr11', ticker: 'KNCR11', lastDiv: 1.00, currency: 'BRL' },
+                          { id: 'btlg11', ticker: 'BTLG11', lastDiv: 0.81, currency: 'BRL' }
+                        ]
+                    ).map((a) => {
+                      const preset = FII_FALLBACK_DIVS[a.ticker];
+                      const hasReal = a.lastDiv > 0 && !(a.lastDiv === 0.10 && a.ticker !== 'MXRF11');
+                      const baseDiv = hasReal ? a.lastDiv : (preset?.lastDiv ?? 0.085);
+                      const displayDiv = a.ticker === simAsset.ticker ? simAsset.lastDiv : baseDiv;
+                      return (
+                        <option key={a.id} value={a.ticker}>
+                          {a.ticker} — FII ({displayDiv.toLocaleString('pt-BR', { style: 'currency', currency: a.currency || 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })}/cota)
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  <div className="col-span-5 relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-400 pointer-events-none">
+                      R$
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Dividendo por cota"
+                      placeholder="0,085"
+                      value={simCustomOverride.lastDiv}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace(/[^0-9.,]/g, '');
+                        setSimUserEditedDiv(true);
+                        setSimCustomOverride((prev) => ({
+                          ...prev,
+                          lastDiv: raw
+                        }));
+                      }}
+                      onBlur={() => {
+                        const parsed = parseFloat(String(simCustomOverride.lastDiv).replace(',', '.'));
+                        const validVal = !isNaN(parsed) && parsed >= 0 ? parsed : baseSimAsset.lastDiv;
+                        setSimCustomOverride((prev) => ({
+                          ...prev,
+                          lastDiv: String(validVal)
+                        }));
+                      }}
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-xl pl-8 pr-2.5 py-2.5 text-sm font-semibold text-[#FF6B00] focus:outline-none focus:border-[#FF6B00]"
+                    />
+                  </div>
+                </div>
+
+                {simUserEditedDiv && (
+                  <div className="flex justify-end mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSimUserEditedDiv(false);
+                        setSimCustomOverride((prev) => ({
+                          ...prev,
+                          lastDiv: String(baseSimAsset.lastDiv)
+                        }));
+                      }}
+                      className="text-[11px] text-[#FF6B00] hover:underline"
+                    >
+                      Restaurar padrão ({simAsset.ticker}: {baseSimAsset.lastDiv.toLocaleString('pt-BR', { style: 'currency', currency: simAsset.currency || 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 })}/cota)
+                    </button>
+                  </div>
+                )}
               </div>
 
 
@@ -3875,7 +3952,7 @@ export default function App() {
             <div className="lg:col-span-2 bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
               <h3 className="text-base font-semibold text-white mb-1">Projeção de Crescimento Composto (FIIs)</h3>
               <p className="text-xs text-zinc-400 mb-4">
-                Considerando cotação de {formatCurrency(simAsset.currentPrice, simAsset.currency)} e dividendo automático de {formatCurrency(simAsset.lastDiv, simAsset.currency)}/cota
+                Considerando cotação de {formatCurrency(simAsset.currentPrice, simAsset.currency)} e dividendo de {simAsset.lastDiv.toLocaleString(simAsset.currency === 'USD' ? 'en-US' : 'pt-BR', { style: 'currency', currency: simAsset.currency, minimumFractionDigits: 2, maximumFractionDigits: 4 })}/cota
               </p>
               {!isSimTickerValidFii && (
                 <div className="mb-4 px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
