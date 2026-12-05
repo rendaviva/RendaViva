@@ -1516,11 +1516,17 @@ export default function App() {
   const loadCloudUserData = async (user) => {
     if (!user || !isSupabaseConfigured || !supabase) return;
     try {
-      const { data: prof } = await supabase
+      const cleanUserEmail = String(user.email || '').toLowerCase().trim();
+      const { data: prof, error: profError } = await supabase
         .from('profiles')
         .select('*')
-        .eq('id', user.id)
+        .or(`id.eq.${user.id},email.eq.${cleanUserEmail}`)
+        .limit(1)
         .maybeSingle();
+
+      if (profError) {
+        console.warn('Erro ao ler perfil Supabase:', profError.message);
+      }
 
       if (prof) {
         setUserProfile(prof);
@@ -1763,14 +1769,16 @@ export default function App() {
     setAdminLoadingUsers(true);
     try {
       const res = await fetch('/api/admin/users', {
-        headers: { 'x-admin-email': currentUser.email }
+        headers: { 'x-admin-email': String(currentUser.email || '').toLowerCase().trim() }
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         setAdminUsersList(data.users || []);
+      } else {
+        setSyncMessage(`Erro Admin (${res.status}): ${data.error || 'Falha ao consultar Supabase'}`);
       }
-    } catch {
-      // ignora se sem backend
+    } catch (err) {
+      setSyncMessage(`Erro de conexão Admin: ${err?.message || 'Falha de rede'}`);
     } finally {
       setAdminLoadingUsers(false);
     }
