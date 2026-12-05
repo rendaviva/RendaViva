@@ -3356,10 +3356,10 @@ export default function App() {
                   title="Configurações da Conta e Validade do Plano"
                 >
                   <User className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
-                  <span className="font-semibold text-zinc-200 max-w-[110px] truncate">
+                  <span className="font-semibold text-zinc-200 max-w-[200px] sm:max-w-[260px] truncate">
                     {userProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0]}
                   </span>
-                  <Settings className="w-3.5 h-3.5 text-zinc-400 hover:text-[#FF6B00]" />
+                  <Settings className="w-3.5 h-3.5 text-zinc-400 hover:text-[#FF6B00] shrink-0" />
                 </button>
                 {isSupabaseConfigured && (
                   <Cloud
