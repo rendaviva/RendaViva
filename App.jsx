@@ -456,6 +456,7 @@ export default function App() {
   const [overviewChartMode, setOverviewChartMode] = useState('dividends'); // 'dividends' | 'patrimony'
   const [dividendsRange, setDividendsRange] = useState('12m'); // '6m' | '12m' | 'all'
   const [patrimonyRange, setPatrimonyRange] = useState('12m'); // '6m' | '12m' | 'all'
+  const [selectedDividendMonth, setSelectedDividendMonth] = useState(null);
   
   // ESTADO DO PLANO DO USUÁRIO (FREE vs PRO)
   const [isPro, setIsPro] = useState(() => {
@@ -4157,51 +4158,109 @@ export default function App() {
               </div>
 
               {overviewChartMode === 'dividends' ? (
-                <>
-                  <div className="flex items-center gap-4 text-xs mb-2">
-                    <span className="flex items-center gap-1.5 text-zinc-300">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Recebido
-                    </span>
-                    <span className="flex items-center gap-1.5 text-zinc-300">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-[#FF6B00] inline-block" /> Provisionado
-                    </span>
-                  </div>
+                (() => {
+                  const activeDivItem =
+                    filteredDividendsHistory.find((m) => m.month === selectedDividendMonth) ||
+                    [...filteredDividendsHistory].reverse().find((m) => m.recebido + m.provisionado > 0) ||
+                    filteredDividendsHistory[filteredDividendsHistory.length - 1];
+                  const activeDivTotal = activeDivItem
+                    ? activeDivItem.recebido + activeDivItem.provisionado
+                    : 0;
 
-                  <div className="h-64 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
-                    {filteredDividendsHistory.map((item, idx) => {
-                      const recH = (item.recebido / maxChartVal) * 195;
-                      const provH = (item.provisionado / maxChartVal) * 195;
-                      const total = item.recebido + item.provisionado;
-                      const isAll = filteredDividendsHistory.length > 12;
-                      const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
-                      return (
-                        <div key={item.month} className="flex-1 flex flex-col items-center group relative">
-                          <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-11 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
-                            <span className="text-zinc-400 mr-1">{item.month}:</span>
-                            <strong className="text-white">{formatBRL(total)}</strong>
-                          </div>
-                          <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
-                            {provH > 0 && (
-                              <div
-                                style={{ height: `${provH}px` }}
-                                className="w-full bg-[#FF6B00] transition-all duration-300"
-                              />
-                            )}
-                            {recH > 0 && (
-                              <div
-                                style={{ height: `${recH}px` }}
-                                className="w-full bg-emerald-500 transition-all duration-300"
-                              />
-                            )}
-                          </div>
-                          <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap">
-                            {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-4 text-xs">
+                          <span className="flex items-center gap-1.5 text-zinc-300">
+                            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Recebido
+                          </span>
+                          <span className="flex items-center gap-1.5 text-zinc-300">
+                            <span className="w-2.5 h-2.5 rounded-sm bg-[#FF6B00] inline-block" /> Provisionado
                           </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                </>
+                        <span className="text-[11px] text-zinc-400">Toque em um mês para ver os valores</span>
+                      </div>
+
+                      {activeDivItem && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/75 border border-zinc-800/90 rounded-xl px-3.5 py-2.5 text-xs mb-2">
+                          <span className="font-bold text-white">{activeDivItem.month}</span>
+                          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                            <span className="text-emerald-400 font-bold">
+                              Recebido: {formatBRL(activeDivItem.recebido)}
+                            </span>
+                            {activeDivItem.provisionado > 0 && (
+                              <span className="text-[#FF6B00] font-semibold">
+                                A receber: {formatBRL(activeDivItem.provisionado)}
+                              </span>
+                            )}
+                            <span className="text-zinc-300">
+                              Total: <strong className="text-white">{formatBRL(activeDivTotal)}</strong>
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="h-64 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                        {filteredDividendsHistory.map((item, idx) => {
+                          const recH = (item.recebido / maxChartVal) * 195;
+                          const provH = (item.provisionado / maxChartVal) * 195;
+                          const total = item.recebido + item.provisionado;
+                          const isAll = filteredDividendsHistory.length > 12;
+                          const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
+                          const isSelected = activeDivItem?.month === item.month;
+                          return (
+                            <button
+                              type="button"
+                              key={item.month}
+                              onClick={() => setSelectedDividendMonth(item.month)}
+                              className="flex-1 h-full flex flex-col justify-end items-center group relative cursor-pointer focus:outline-none"
+                              title={`${item.month}: Recebido ${formatBRL(item.recebido)} | Provisionado ${formatBRL(item.provisionado)}`}
+                            >
+                              <div
+                                className={`transition-opacity absolute -top-2 bg-zinc-950 border text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none ${
+                                  isSelected
+                                    ? 'opacity-100 border-[#FF6B00]'
+                                    : 'opacity-0 group-hover:opacity-100 border-zinc-700'
+                                }`}
+                              >
+                                <span className="text-zinc-400 mr-1">{item.month}:</span>
+                                <strong className="text-white">{formatBRL(total)}</strong>
+                              </div>
+                              <div
+                                className={`w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden transition-all ${
+                                  isSelected ? 'ring-2 ring-white/80 ring-offset-1 ring-offset-[#161920]' : 'opacity-85 hover:opacity-100'
+                                }`}
+                              >
+                                {provH > 0 && (
+                                  <div
+                                    style={{ height: `${provH}px` }}
+                                    className="w-full bg-[#FF6B00] transition-all duration-300"
+                                  />
+                                )}
+                                {recH > 0 && (
+                                  <div
+                                    style={{ height: `${recH}px` }}
+                                    className="w-full bg-emerald-500 transition-all duration-300"
+                                  />
+                                )}
+                                {total === 0 && (
+                                  <div className="w-full h-[3px] bg-zinc-800/80" />
+                                )}
+                              </div>
+                              <span
+                                className={`text-[10px] mt-2 h-4 whitespace-nowrap ${
+                                  isSelected ? 'text-white font-bold' : 'text-zinc-400'
+                                }`}
+                              >
+                                {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  );
+                })()
               ) : (
                 <PatrimonyEvolutionChart history={filteredPatrimonyHistory} formatBRL={formatBRL} />
               )}
@@ -4420,34 +4479,90 @@ export default function App() {
                 <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} />
               </div>
 
-              <div className="h-56 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
-                {filteredDividendsHistory.map((item, idx) => {
-                  const recH = (item.recebido / maxChartVal) * 165;
-                  const provH = (item.provisionado / maxChartVal) * 165;
-                  const total = item.recebido + item.provisionado;
-                  const isAll = filteredDividendsHistory.length > 12;
-                  const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
-                  return (
-                    <div key={item.month} className="flex-1 flex flex-col items-center group relative">
-                      <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-10 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
-                        <span className="text-zinc-400 mr-1">{item.month}:</span>
-                        <strong className="text-white">{formatBRL(total)}</strong>
+              {(() => {
+                const activeTabDivItem =
+                  filteredDividendsHistory.find((m) => m.month === selectedDividendMonth) ||
+                  [...filteredDividendsHistory].reverse().find((m) => m.recebido + m.provisionado > 0) ||
+                  filteredDividendsHistory[filteredDividendsHistory.length - 1];
+                const activeTabDivTotal = activeTabDivItem
+                  ? activeTabDivItem.recebido + activeTabDivItem.provisionado
+                  : 0;
+
+                return (
+                  <>
+                    {activeTabDivItem && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/75 border border-zinc-800/90 rounded-xl px-3.5 py-2.5 text-xs mb-3">
+                        <span className="font-bold text-white">{activeTabDivItem.month}</span>
+                        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                          <span className="text-emerald-400 font-bold">
+                            Recebido: {formatBRL(activeTabDivItem.recebido)}
+                          </span>
+                          {activeTabDivItem.provisionado > 0 && (
+                            <span className="text-[#FF6B00] font-semibold">
+                              A receber: {formatBRL(activeTabDivItem.provisionado)}
+                            </span>
+                          )}
+                          <span className="text-zinc-300">
+                            Total: <strong className="text-white">{formatBRL(activeTabDivTotal)}</strong>
+                          </span>
+                        </div>
                       </div>
-                      <div className="w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden">
-                        {provH > 0 && (
-                          <div style={{ height: `${provH}px` }} className="w-full bg-[#FF6B00]" />
-                        )}
-                        {recH > 0 && (
-                          <div style={{ height: `${recH}px` }} className="w-full bg-emerald-500" />
-                        )}
-                      </div>
-                      <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap">
-                        {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
-                      </span>
+                    )}
+
+                    <div className="h-56 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+                      {filteredDividendsHistory.map((item, idx) => {
+                        const recH = (item.recebido / maxChartVal) * 165;
+                        const provH = (item.provisionado / maxChartVal) * 165;
+                        const total = item.recebido + item.provisionado;
+                        const isAll = filteredDividendsHistory.length > 12;
+                        const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
+                        const isSelected = activeTabDivItem?.month === item.month;
+                        return (
+                          <button
+                            type="button"
+                            key={item.month}
+                            onClick={() => setSelectedDividendMonth(item.month)}
+                            className="flex-1 h-full flex flex-col justify-end items-center group relative cursor-pointer focus:outline-none"
+                          >
+                            <div
+                              className={`transition-opacity absolute -top-2 bg-zinc-950 border text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none ${
+                                isSelected
+                                  ? 'opacity-100 border-[#FF6B00]'
+                                  : 'opacity-0 group-hover:opacity-100 border-zinc-700'
+                              }`}
+                            >
+                              <span className="text-zinc-400 mr-1">{item.month}:</span>
+                              <strong className="text-white">{formatBRL(total)}</strong>
+                            </div>
+                            <div
+                              className={`w-full max-w-[34px] flex flex-col justify-end rounded-t-md overflow-hidden transition-all ${
+                                isSelected ? 'ring-2 ring-white/80 ring-offset-1 ring-offset-[#161920]' : 'opacity-85 hover:opacity-100'
+                              }`}
+                            >
+                              {provH > 0 && (
+                                <div style={{ height: `${provH}px` }} className="w-full bg-[#FF6B00]" />
+                              )}
+                              {recH > 0 && (
+                                <div style={{ height: `${recH}px` }} className="w-full bg-emerald-500" />
+                              )}
+                              {total === 0 && (
+                                <div className="w-full h-[3px] bg-zinc-800/80" />
+                              )}
+                            </div>
+                            <span
+                              className={`text-[10px] mt-2 h-4 whitespace-nowrap ${
+                                isSelected ? 'text-white font-bold' : 'text-zinc-400'
+                              }`}
+                            >
+                              {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  );
-                })}
-              </div>
+                  </>
+                );
+              })()}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
