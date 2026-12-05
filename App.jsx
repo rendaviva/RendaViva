@@ -2609,6 +2609,7 @@ export default function App() {
     let totalMarketBRL = 0;
     let projectedMonthlyBRL = 0;
     let totalBRLOnly = 0;
+    let totalUSDOnly = 0;
     let totalUSDInBRL = 0;
     let weightedDailyGainBRL = 0;
 
@@ -2627,6 +2628,7 @@ export default function App() {
       weightedDailyGainBRL += market * (dayPct / 100);
 
       if (a.currency === 'USD') {
+        totalUSDOnly += a.qty * a.currentPrice;
         totalUSDInBRL += market;
       } else {
         totalBRLOnly += market;
@@ -2676,6 +2678,7 @@ export default function App() {
       portfolioYoC,
       portfolioDY,
       totalBRLOnly,
+      totalUSDOnly,
       totalUSDInBRL,
       byCategory,
       receivedCurrentMonth,
@@ -3152,9 +3155,17 @@ export default function App() {
 
         <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto py-8">
           <div className="lg:col-span-6 space-y-5">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30">
-              <Sparkles className="w-3.5 h-3.5" />
-              Plataforma Oficial • @dentistaeinvestidor
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-[#FF6B00]/15 text-zinc-200 border border-[#FF6B00]/30">
+              <Sparkles className="w-3.5 h-3.5 text-[#FF6B00]" />
+              <span>Plataforma Oficial •</span>
+              <a
+                href="https://instagram.com/dentistaeinvestidor"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#FF6B00] hover:underline font-extrabold"
+              >
+                @dentistaeinvestidor
+              </a>
             </span>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
               Controle seus dividendos, patrimônio e metas em um só lugar.
@@ -3293,7 +3304,15 @@ export default function App() {
         </div>
 
         <footer className="max-w-5xl w-full mx-auto text-center text-xs text-zinc-500">
-          RendaViva — Desenvolvido por <strong className="text-zinc-300">Marcel Mello</strong> (@dentistaeinvestidor)
+          RendaViva — Desenvolvido por <strong className="text-zinc-300">Marcel Mello</strong>{' '}
+          <a
+            href="https://instagram.com/dentistaeinvestidor"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#FF6B00] hover:underline font-semibold"
+          >
+            @dentistaeinvestidor
+          </a>
         </footer>
       </div>
     );
@@ -3659,6 +3678,28 @@ export default function App() {
                     <span className="text-[10px] font-semibold text-[#FF6B00]">
                       {showPatrimonyAllocation ? 'Ocultar Alocação' : 'Ver Alocação'}
                     </span>
+                  </div>
+
+                  {/* Resumo abaixo do Patrimônio Consolidado: Carteira BR e Carteira Exterior */}
+                  <div className="mt-3 pt-2.5 border-t border-zinc-800/80 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-zinc-300 font-medium">
+                        <span>Carteira BR</span>
+                        <span role="img" aria-label="Bandeira do Brasil">🇧🇷</span>
+                      </span>
+                      <span className="font-bold text-white tabular-nums">
+                        {formatBRL(metrics.totalBRLOnly)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-zinc-300 font-medium">
+                        <span>Carteira Exterior</span>
+                        <span role="img" aria-label="Bandeira dos EUA">🇺🇸</span>
+                      </span>
+                      <span className="font-bold text-[#FF6B00] tabular-nums">
+                        {formatCurrency(metrics.totalUSDOnly, 'USD')}
+                      </span>
+                    </div>
                   </div>
                 </button>
 
