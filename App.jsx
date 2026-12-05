@@ -2730,30 +2730,84 @@ export default function App() {
     return fullPatrimonyHistory;
   }, [fullPatrimonyHistory, patrimonyRange]);
 
-  // Série completa de 24 meses de Proventos
+  // Série completa de 24 meses de Proventos (calculada dinamicamente dos proventos reais do usuário)
   const fullDividendsHistory = useMemo(() => {
-    if (portfolioCleared && dividends.length === 0) {
-      return ALL_MONTH_LABELS.map((label) => ({
+    const hasRealDividends = dividends.length > 0;
+    const baseHist = ALL_HISTORICAL_DIVIDENDS.map((item) => ({
+      ...item,
+      recebido: hasRealDividends ? 0 : (portfolioCleared ? 0 : item.recebido),
+      provisionado: 0
+    }));
+
+    // Agrupa proventos reais do usuário por mês (YYYY-MM)
+    const groupedByYM = {};
+    dividends.forEach((d) => {
+      const ym = String(d.date || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(ym)) return;
+      const valBRL = Number(d.amount || 0) * (d.currency === 'USD' ? usdRate : 1);
+      if (!groupedByYM[ym]) {
+        groupedByYM[ym] = { recebido: 0, provisionado: 0 };
+      }
+      if (d.status === 'Recebido') {
+        groupedByYM[ym].recebido += valBRL;
+      } else {
+        groupedByYM[ym].provisionado += valBRL;
+      }
+    });
+
+    const mapMonthToIdx = (ym) => {
+      const [yStr, mStr] = ym.split('-');
+      const y = Number(yStr);
+      const m = Number(mStr);
+      if (y === 2025 && m >= 1 && m <= 12) return m - 1;
+      if (y === 2026 && m >= 1 && m <= 12) return 12 + (m - 1);
+      return -1;
+    };
+
+    const merged24 = ALL_MONTH_LABELS.map((label, idx) => {
+      const histItem = baseHist[idx];
+      return {
         month: label,
         shortLabel: label.replace('/26', ''),
-        recebido: 0,
+        recebido: histItem ? Number(histItem.recebido.toFixed(2)) : 0,
+        provisionado: histItem ? Number(histItem.provisionado.toFixed(2)) : 0
+      };
+    });
+
+    Object.entries(groupedByYM).forEach(([ym, vals]) => {
+      const idx = mapMonthToIdx(ym);
+      if (idx >= 0 && idx < merged24.length) {
+        merged24[idx] = {
+          ...merged24[idx],
+          recebido: Number(vals.recebido.toFixed(2)),
+          provisionado: Number(vals.provisionado.toFixed(2))
+        };
+      }
+    });
+
+    // Garante consistência com Nov/26 e Dez/26 quando não há lançamentos específicos nesses meses
+    if (!hasRealDividends && !portfolioCleared) {
+      merged24[22] = {
+        ...merged24[22],
+        recebido: Number(metrics.novTotal.toFixed(2)),
         provisionado: 0
-      }));
-    }
-    const baseHist = portfolioCleared
-      ? ALL_HISTORICAL_DIVIDENDS.map((item) => ({ ...item, recebido: 0, provisionado: 0 }))
-      : ALL_HISTORICAL_DIVIDENDS;
-    return [
-      ...baseHist,
-      { month: 'Nov/26', shortLabel: 'Nov', recebido: Number(metrics.novTotal.toFixed(2)), provisionado: 0 },
-      {
-        month: 'Dez/26',
-        shortLabel: 'Dez',
+      };
+      merged24[23] = {
+        ...merged24[23],
         recebido: Number(metrics.receivedCurrentMonth.toFixed(2)),
         provisionado: Number(metrics.provisionedCurrentMonth.toFixed(2))
-      }
-    ];
-  }, [metrics.novTotal, metrics.receivedCurrentMonth, metrics.provisionedCurrentMonth, portfolioCleared, dividends.length]);
+      };
+    }
+
+    return merged24;
+  }, [
+    dividends,
+    usdRate,
+    metrics.novTotal,
+    metrics.receivedCurrentMonth,
+    metrics.provisionedCurrentMonth,
+    portfolioCleared
+  ]);
 
   const filteredDividendsHistory = useMemo(() => {
     if (dividendsRange === '6m') return fullDividendsHistory.slice(-6);
