@@ -1,8 +1,12 @@
 import { getSupabaseAdmin } from '../billing/_supabaseAdmin.js';
 
 export default async function handler(req, res) {
-  const adminEmail = String(process.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com').toLowerCase().trim();
-  const requesterEmail = String(req.headers['x-admin-email'] || '').toLowerCase().trim();
+  const adminEmail = String(process.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com')
+    .toLowerCase()
+    .trim();
+  const requesterEmail = String(req.headers['x-admin-email'] || '')
+    .toLowerCase()
+    .trim();
 
   if (!requesterEmail || requesterEmail !== adminEmail) {
     return res.status(403).json({ error: 'Acesso restrito ao administrador do RendaViva.' });
@@ -11,7 +15,7 @@ export default async function handler(req, res) {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) {
     return res.status(503).json({
-      error: 'Configure SUPABASE_SERVICE_ROLE_KEY e VITE_SUPABASE_URL na Vercel.'
+      error: 'Configure SUPABASE_SERVICE_ROLE_KEY e VITE_SUPABASE_URL (ou SUPABASE_URL) na Vercel.'
     });
   }
 
@@ -31,9 +35,8 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'userId e plan ("free" ou "pro") são obrigatórios.' });
     }
 
-    const expiresAt = plan === 'pro'
-      ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString()
-      : null;
+    const expiresAt =
+      plan === 'pro' ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString() : null;
 
     const { error } = await supabaseAdmin
       .from('profiles')
