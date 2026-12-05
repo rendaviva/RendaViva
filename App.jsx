@@ -1535,11 +1535,23 @@ export default function App() {
         .maybeSingle();
 
       if (prof) {
-        setUserProfile(prof);
+        const mergedProf = {
+          ...prof,
+          phone: prof.phone || user.user_metadata?.phone || ''
+        };
+        setUserProfile(mergedProf);
         const proActive =
           prof.plan === 'pro' &&
           (!prof.plan_expires_at || new Date(prof.plan_expires_at) > new Date());
         setIsPro(proActive);
+      } else {
+        setUserProfile((prev) => ({
+          ...(prev || {}),
+          id: user.id,
+          email: user.email,
+          full_name: user.user_metadata?.full_name || '',
+          phone: user.user_metadata?.phone || ''
+        }));
       }
 
       const { data: port } = await supabase
@@ -1670,12 +1682,25 @@ export default function App() {
           });
           if (error) throw error;
           if (data?.user) {
-            if (cleanPhone) {
-              await supabase
-                .from('profiles')
-                .update({ phone: cleanPhone, updated_at: new Date().toISOString() })
-                .eq('id', data.user.id);
-            }
+            const fullNameClean = authFullName.trim() || cleanEmail.split('@')[0];
+            await supabase.from('profiles').upsert(
+              {
+                id: data.user.id,
+                email: cleanEmail,
+                full_name: fullNameClean,
+                phone: cleanPhone || null,
+                updated_at: new Date().toISOString()
+              },
+              { onConflict: 'id' }
+            );
+            setUserProfile({
+              id: data.user.id,
+              email: cleanEmail,
+              full_name: fullNameClean,
+              phone: cleanPhone,
+              plan: 'free',
+              subscription_status: 'inactive'
+            });
             setAssets([]);
             setDividends([]);
             setPortfolioCleared(true);
@@ -1774,17 +1799,21 @@ export default function App() {
     setAccountSaving(true);
     try {
       if (isSupabaseConfigured && supabase) {
-        await supabase.auth.updateUser({
+        const { error: authUpdErr } = await supabase.auth.updateUser({
           data: { full_name: trimmedName, phone: trimmedPhone }
         });
-        await supabase
-          .from('profiles')
-          .update({
+        if (authUpdErr) throw authUpdErr;
+
+        await supabase.from('profiles').upsert(
+          {
+            id: currentUser.id,
+            email: currentUser.email,
             full_name: trimmedName,
             phone: trimmedPhone,
             updated_at: new Date().toISOString()
-          })
-          .eq('id', currentUser.id);
+          },
+          { onConflict: 'id' }
+        );
       }
       const updatedUser = {
         ...currentUser,
@@ -6486,21 +6515,12 @@ export default function App() {
               </div>
             </form>
 
-            {/* BACKUP E SAIR */}
-            <div className="pt-2 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={exportBackupJSON}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Backup JSON</span>
-              </button>
-
+            {/* SAIR DA CONTA */}
+            <div className="pt-2 border-t border-zinc-800 flex items-center justify-end">
               <button
                 type="button"
                 onClick={handleSignOutClient}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sair da Conta</span>
