@@ -491,16 +491,18 @@ export default function App() {
       return null;
     }
   });
-  const [demoMode, setDemoMode] = useState(() => {
-    return localStorage.getItem('rendaviva_demo_mode') === 'true';
-  });
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [accountNameDraft, setAccountNameDraft] = useState('');
+  const [accountPhoneDraft, setAccountPhoneDraft] = useState('');
+  const [newPasswordDraft, setNewPasswordDraft] = useState('');
+  const [confirmPasswordDraft, setConfirmPasswordDraft] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
   const [accountSaving, setAccountSaving] = useState(false);
   const [passwordResetSent, setPasswordResetSent] = useState(false);
   const [authMode, setAuthMode] = useState('signup'); // 'login' | 'signup'
   const [authFullName, setAuthFullName] = useState('');
+  const [authPhone, setAuthPhone] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -623,10 +625,7 @@ export default function App() {
 
   const [assets, setAssets] = useState(() => {
     const saved = localStorage.getItem('rendaviva_assets');
-    if (!saved) {
-      const hasUser = Boolean(localStorage.getItem('rendaviva_local_user'));
-      return hasUser ? [] : INITIAL_ASSETS;
-    }
+    if (!saved) return [];
     const parsed = JSON.parse(saved);
     return parsed.map((a) => {
       const t = String(a.ticker || '').toUpperCase();
@@ -643,10 +642,7 @@ export default function App() {
 
   const [dividends, setDividends] = useState(() => {
     const saved = localStorage.getItem('rendaviva_dividends');
-    if (!saved) {
-      const hasUser = Boolean(localStorage.getItem('rendaviva_local_user'));
-      return hasUser ? [] : INITIAL_DIVIDENDS;
-    }
+    if (!saved) return [];
     const parsed = JSON.parse(saved);
     const seen = new Set();
     return parsed
@@ -1661,20 +1657,28 @@ export default function App() {
     if (isSupabaseConfigured && supabase) {
       try {
         if (authMode === 'signup') {
+          const cleanPhone = authPhone.trim();
           const { data, error } = await supabase.auth.signUp({
             email: cleanEmail,
             password: authPassword,
             options: {
-              data: { full_name: authFullName.trim() || cleanEmail.split('@')[0] }
+              data: {
+                full_name: authFullName.trim() || cleanEmail.split('@')[0],
+                phone: cleanPhone
+              }
             }
           });
           if (error) throw error;
           if (data?.user) {
+            if (cleanPhone) {
+              await supabase
+                .from('profiles')
+                .update({ phone: cleanPhone, updated_at: new Date().toISOString() })
+                .eq('id', data.user.id);
+            }
             setAssets([]);
             setDividends([]);
             setPortfolioCleared(true);
-            setDemoMode(false);
-            localStorage.removeItem('rendaviva_demo_mode');
             setCurrentUser(data.user);
             setShowAuthModal(false);
             setSyncMessage('Conta gratuita criada com sucesso! Sua carteira começou zerada para você montar do seu jeito.');
@@ -1687,8 +1691,6 @@ export default function App() {
           });
           if (error) throw error;
           if (data?.user) {
-            setDemoMode(false);
-            localStorage.removeItem('rendaviva_demo_mode');
             setCurrentUser(data.user);
             await loadCloudUserData(data.user);
             setShowAuthModal(false);
@@ -1705,15 +1707,20 @@ export default function App() {
     }
 
     // Modo local (quando variáveis do Supabase ainda não foram configuradas na Vercel)
+    const cleanPhone = authPhone.trim();
     const localUser = {
       id: `local-${cleanEmail}`,
       email: cleanEmail,
-      user_metadata: { full_name: authFullName.trim() || cleanEmail.split('@')[0] }
+      user_metadata: {
+        full_name: authFullName.trim() || cleanEmail.split('@')[0],
+        phone: cleanPhone
+      }
     };
     const localProf = {
       id: localUser.id,
       email: cleanEmail,
       full_name: localUser.user_metadata.full_name,
+      phone: cleanPhone,
       plan: isPro ? 'pro' : 'free',
       subscription_status: isPro ? 'active' : 'inactive'
     };
@@ -1722,8 +1729,6 @@ export default function App() {
       setDividends([]);
       setPortfolioCleared(true);
     }
-    setDemoMode(false);
-    localStorage.removeItem('rendaviva_demo_mode');
     localStorage.setItem('rendaviva_local_user', JSON.stringify(localUser));
     localStorage.setItem('rendaviva_local_profile', JSON.stringify(localProf));
     setCurrentUser(localUser);
@@ -1748,11 +1753,9 @@ export default function App() {
     localStorage.removeItem('rendaviva_dividends');
     localStorage.removeItem('rendaviva_notified_divs');
     localStorage.removeItem('rendaviva_portfolio_cleared');
-    localStorage.removeItem('rendaviva_demo_mode');
-    setAssets(INITIAL_ASSETS);
-    setDividends(INITIAL_DIVIDENDS);
-    setPortfolioCleared(false);
-    setDemoMode(false);
+    setAssets([]);
+    setDividends([]);
+    setPortfolioCleared(true);
     setCurrentUser(null);
     setUserProfile(null);
     setIsPro(false);
@@ -1766,35 +1769,78 @@ export default function App() {
     e.preventDefault();
     if (!currentUser) return;
     const trimmedName = accountNameDraft.trim();
+    const trimmedPhone = accountPhoneDraft.trim();
     if (!trimmedName) return;
     setAccountSaving(true);
     try {
       if (isSupabaseConfigured && supabase) {
-        await supabase.auth.updateUser({ data: { full_name: trimmedName } });
+        await supabase.auth.updateUser({
+          data: { full_name: trimmedName, phone: trimmedPhone }
+        });
         await supabase
           .from('profiles')
-          .update({ full_name: trimmedName, updated_at: new Date().toISOString() })
+          .update({
+            full_name: trimmedName,
+            phone: trimmedPhone,
+            updated_at: new Date().toISOString()
+          })
           .eq('id', currentUser.id);
       }
       const updatedUser = {
         ...currentUser,
-        user_metadata: { ...(currentUser.user_metadata || {}), full_name: trimmedName }
+        user_metadata: {
+          ...(currentUser.user_metadata || {}),
+          full_name: trimmedName,
+          phone: trimmedPhone
+        }
       };
       const updatedProfile = {
         ...(userProfile || { id: currentUser.id, email: currentUser.email }),
-        full_name: trimmedName
+        full_name: trimmedName,
+        phone: trimmedPhone
       };
       setCurrentUser(updatedUser);
       setUserProfile(updatedProfile);
       localStorage.setItem('rendaviva_local_user', JSON.stringify(updatedUser));
       localStorage.setItem('rendaviva_local_profile', JSON.stringify(updatedProfile));
-      setSyncMessage('Dados da conta atualizados com sucesso!');
+      setSyncMessage('Nome e telefone atualizados com sucesso!');
       setTimeout(() => setSyncMessage(''), 4000);
     } catch {
-      setSyncMessage('Não foi possível atualizar o perfil agora.');
+      setSyncMessage('Não foi possível atualizar os dados agora.');
       setTimeout(() => setSyncMessage(''), 4000);
     } finally {
       setAccountSaving(false);
+    }
+  };
+
+  const handleChangePasswordDirect = async (e) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    if (newPasswordDraft.length < 6) {
+      setSyncMessage('A nova senha deve ter pelo menos 6 caracteres.');
+      setTimeout(() => setSyncMessage(''), 4000);
+      return;
+    }
+    if (newPasswordDraft !== confirmPasswordDraft) {
+      setSyncMessage('A confirmação de senha não confere.');
+      setTimeout(() => setSyncMessage(''), 4000);
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.auth.updateUser({ password: newPasswordDraft });
+        if (error) throw error;
+      }
+      setNewPasswordDraft('');
+      setConfirmPasswordDraft('');
+      setSyncMessage('Senha alterada com sucesso!');
+      setTimeout(() => setSyncMessage(''), 4500);
+    } catch (err) {
+      setSyncMessage(err.message || 'Não foi possível alterar a senha agora.');
+      setTimeout(() => setSyncMessage(''), 4500);
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
@@ -2876,21 +2922,14 @@ export default function App() {
     }
   };
 
-  if (!currentUser && !demoMode) {
+  if (!currentUser) {
     return (
       <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col justify-between px-4 py-8">
         <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
           <RendaVivaLogo isPro={false} />
-          <button
-            type="button"
-            onClick={() => {
-              setDemoMode(true);
-              localStorage.setItem('rendaviva_demo_mode', 'true');
-            }}
-            className="text-xs font-semibold text-zinc-400 hover:text-white border border-zinc-800 hover:border-zinc-700 bg-[#161920] px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
-          >
-            Ver demonstração
-          </button>
+          <span className="text-[11px] font-semibold text-zinc-400 bg-[#161920] border border-zinc-800 px-3 py-1.5 rounded-xl">
+            Acesso Exclusivo para Cadastrados
+          </span>
         </div>
 
         <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto py-8">
@@ -2954,21 +2993,35 @@ export default function App() {
 
               <form onSubmit={handleAuthSubmit} className="space-y-3.5">
                 {authMode === 'signup' && (
-                  <div>
-                    <label className="block text-xs text-zinc-400 mb-1">Nome completo</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Como deseja ser chamado(a)"
-                      value={authFullName}
-                      onChange={(e) => setAuthFullName(e.target.value)}
-                      className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Nome completo *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Como deseja ser chamado(a)"
+                        value={authFullName}
+                        onChange={(e) => setAuthFullName(e.target.value)}
+                        className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-zinc-400 mb-1">Telefone / WhatsApp *</label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="(00) 90000-0000"
+                        value={authPhone}
+                        onChange={(e) => setAuthPhone(e.target.value)}
+                        className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                      />
+                    </div>
+                  </>
                 )}
 
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">E-mail</label>
+                  <label className="block text-xs text-zinc-400 mb-1">E-mail *</label>
                   <input
                     type="email"
                     required
@@ -2980,7 +3033,7 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Senha</label>
+                  <label className="block text-xs text-zinc-400 mb-1">Senha *</label>
                   <input
                     type="password"
                     required
@@ -3014,18 +3067,9 @@ export default function App() {
                 </button>
               </form>
 
-              <div className="pt-2 border-t border-zinc-800/80 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDemoMode(true);
-                    localStorage.setItem('rendaviva_demo_mode', 'true');
-                  }}
-                  className="text-xs text-zinc-400 hover:text-[#FF6B00] transition-colors cursor-pointer"
-                >
-                  Ou explorar modo demonstração sem cadastro →
-                </button>
-              </div>
+              <p className="pt-2 border-t border-zinc-800/80 text-center text-[11px] text-zinc-400">
+                Cadastro 100% gratuito • Sua carteira inicia zerada e privada na sua conta.
+              </p>
             </div>
           </div>
         </div>
@@ -3054,6 +3098,11 @@ export default function App() {
                     setAccountNameDraft(
                       userProfile?.full_name || currentUser.user_metadata?.full_name || ''
                     );
+                    setAccountPhoneDraft(
+                      userProfile?.phone || currentUser.user_metadata?.phone || ''
+                    );
+                    setNewPasswordDraft('');
+                    setConfirmPasswordDraft('');
                     setPasswordResetSent(false);
                     setShowAccountModal(true);
                   }}
@@ -6337,27 +6386,38 @@ export default function App() {
               )}
             </div>
 
-            {/* DADOS DO PERFIL */}
-            <form onSubmit={handleSaveAccountProfile} className="space-y-3">
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Nome de exibição</label>
-                <input
-                  type="text"
-                  required
-                  value={accountNameDraft}
-                  onChange={(e) => setAccountNameDraft(e.target.value)}
-                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                />
+            {/* ALTERAR MEUS DADOS: NOME E TELEFONE */}
+            <form onSubmit={handleSaveAccountProfile} className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                  Alterar Meus Dados
+                </h4>
+                <span className="text-[11px] text-zinc-500">{currentUser.email}</span>
               </div>
 
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">E-mail da conta (usado nas assinaturas)</label>
-                <input
-                  type="email"
-                  disabled
-                  value={currentUser.email || ''}
-                  className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-400 cursor-not-allowed"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nome completo</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Seu nome"
+                    value={accountNameDraft}
+                    onChange={(e) => setAccountNameDraft(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Telefone / WhatsApp</label>
+                  <input
+                    type="tel"
+                    placeholder="(00) 90000-0000"
+                    value={accountPhoneDraft}
+                    onChange={(e) => setAccountPhoneDraft(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end">
@@ -6366,32 +6426,76 @@ export default function App() {
                   disabled={accountSaving}
                   className="px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white cursor-pointer disabled:opacity-50"
                 >
-                  {accountSaving ? 'Salvando...' : 'Salvar Dados da Conta'}
+                  {accountSaving ? 'Salvando...' : 'Salvar Nome e Telefone'}
                 </button>
               </div>
             </form>
 
-            {/* SEGURANÇA, BACKUP E SAIR */}
-            <div className="pt-3 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+            {/* ALTERAR SENHA */}
+            <form onSubmit={handleChangePasswordDirect} className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                  <Key className="w-3.5 h-3.5 text-[#FF6B00]" />
+                  Alterar Senha
+                </h4>
                 <button
                   type="button"
                   onClick={handleRequestPasswordReset}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                  className="text-[11px] text-zinc-400 hover:text-[#FF6B00] underline cursor-pointer"
                 >
-                  <Key className="w-3.5 h-3.5 text-[#FF6B00]" />
-                  <span>{passwordResetSent ? 'E-mail Enviado' : 'Redefinir Senha'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={exportBackupJSON}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Backup JSON</span>
+                  {passwordResetSent ? 'Link enviado p/ e-mail' : 'Enviar link por e-mail'}
                 </button>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nova senha</label>
+                  <input
+                    type="password"
+                    minLength={6}
+                    required
+                    placeholder="Mínimo 6 caracteres"
+                    value={newPasswordDraft}
+                    onChange={(e) => setNewPasswordDraft(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Confirmar nova senha</label>
+                  <input
+                    type="password"
+                    minLength={6}
+                    required
+                    placeholder="Repita a nova senha"
+                    value={confirmPasswordDraft}
+                    onChange={(e) => setConfirmPasswordDraft(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={passwordSaving}
+                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-[#FF6B00] border border-zinc-700 hover:border-transparent text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {passwordSaving ? 'Alterando...' : 'Atualizar Senha'}
+                </button>
+              </div>
+            </form>
+
+            {/* BACKUP E SAIR */}
+            <div className="pt-2 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={exportBackupJSON}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Backup JSON</span>
+              </button>
 
               <button
                 type="button"
