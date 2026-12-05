@@ -2157,6 +2157,27 @@ export default function App() {
       ['FIIs', 'FiAgro', 'Ações BR'].includes(asset.category) ||
       /^[A-Z]{4}(3|4|5|6|11|12|13|14|39)$/.test(rawTicker);
 
+    // Fonte Principal (Servidor Vercel /api/quotes — sem bloqueio de CORS e ultra-rápido para EUA e BR)
+    try {
+      const marketParam = isBrazilian ? 'BR' : 'US';
+      const apiRes = await fetch(
+        `/api/quotes?symbol=${encodeURIComponent(rawTicker)}&market=${marketParam}`
+      );
+      if (apiRes.ok) {
+        const qData = await apiRes.json();
+        if (qData && typeof qData.price === 'number' && qData.price > 0) {
+          return {
+            price: Number(qData.price.toFixed(2)),
+            changePct: typeof qData.changePct === 'number' ? qData.changePct : asset.dailyChangePct,
+            lastDiv: typeof qData.lastDiv === 'number' && qData.lastDiv > 0 ? qData.lastDiv : asset.lastDiv,
+            name: qData.name || asset.name
+          };
+        }
+      }
+    } catch {
+      // fallback direto abaixo se estiver rodando apenas Vite local
+    }
+
     // Fonte 1: Brapi (para ativos brasileiros, usando VITE_BRAPI_TOKEN se configurado)
     if (isBrazilian) {
       try {
