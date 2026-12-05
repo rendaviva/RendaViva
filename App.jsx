@@ -2611,6 +2611,7 @@ export default function App() {
     let totalBRLOnly = 0;
     let totalUSDOnly = 0;
     let totalUSDInBRL = 0;
+    let totalCryptoBRL = 0;
     let weightedDailyGainBRL = 0;
 
     const byCategory = {};
@@ -2627,7 +2628,14 @@ export default function App() {
       projectedMonthlyBRL += monthlyDiv;
       weightedDailyGainBRL += market * (dayPct / 100);
 
-      if (a.currency === 'USD') {
+      if (a.category === 'Cripto') {
+        totalCryptoBRL += market;
+        if (a.currency === 'USD') {
+          totalUSDInBRL += market;
+        } else {
+          totalBRLOnly += market;
+        }
+      } else if (a.currency === 'USD') {
         totalUSDOnly += a.qty * a.currentPrice;
         totalUSDInBRL += market;
       } else {
@@ -2680,6 +2688,7 @@ export default function App() {
       totalBRLOnly,
       totalUSDOnly,
       totalUSDInBRL,
+      totalCryptoBRL,
       byCategory,
       receivedCurrentMonth,
       provisionedCurrentMonth,
@@ -3698,6 +3707,15 @@ export default function App() {
                       </span>
                       <span className="font-bold text-[#FF6B00] tabular-nums">
                         {formatCurrency(metrics.totalUSDOnly, 'USD')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-zinc-300 font-medium">
+                        <span>Carteira Cripto</span>
+                        <Bitcoin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      </span>
+                      <span className="font-bold text-amber-400 tabular-nums">
+                        {formatBRL(metrics.totalCryptoBRL)}
                       </span>
                     </div>
                   </div>
