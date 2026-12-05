@@ -4101,7 +4101,7 @@ export default function App() {
             </div>
 
             {/* 3º BLOCO: GRÁFICO PRINCIPAL (PROVENTOS / PATRIMÔNIO COM 6M, 12M, TUDO) */}
-            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden">
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between relative">
               
               {/* BLOQUEIO DE TELA SE O MODO FOR PATRIMÔNIO E NÃO FOR PRO */}
               {!isPro && overviewChartMode === 'patrimony' && (
@@ -4176,18 +4176,25 @@ export default function App() {
                       const isAll = filteredDividendsHistory.length > 12;
                       const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
                       const isSelected = selectedDividendMonth === item.month;
+                      const totalBars = filteredDividendsHistory.length;
+                      const tooltipAlignClass =
+                        idx <= 2
+                          ? 'left-0'
+                          : idx >= totalBars - 3
+                          ? 'right-0'
+                          : 'left-1/2 -translate-x-1/2';
                       return (
                         <div
                           key={item.month}
                           onClick={() =>
                             setSelectedDividendMonth((prev) => (prev === item.month ? null : item.month))
                           }
-                          className="flex-1 flex flex-col items-center group relative cursor-pointer"
+                          className="flex-1 min-w-0 flex flex-col items-center group relative cursor-pointer"
                         >
                           <div
                             className={`${
                               isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                            } transition-opacity absolute -top-11 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none`}
+                            } ${tooltipAlignClass} transition-opacity absolute -top-11 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-20 pointer-events-none`}
                           >
                             <span className="text-zinc-400 mr-1">{item.month}:</span>
                             <strong className="text-white">{formatBRL(total)}</strong>
@@ -4440,18 +4447,25 @@ export default function App() {
                   const isAll = filteredDividendsHistory.length > 12;
                   const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
                   const isSelected = selectedDividendMonth === item.month;
+                  const totalBars = filteredDividendsHistory.length;
+                  const tooltipAlignClass =
+                    idx <= 2
+                      ? 'left-0'
+                      : idx >= totalBars - 3
+                      ? 'right-0'
+                      : 'left-1/2 -translate-x-1/2';
                   return (
                     <div
                       key={item.month}
                       onClick={() =>
                         setSelectedDividendMonth((prev) => (prev === item.month ? null : item.month))
                       }
-                      className="flex-1 flex flex-col items-center group relative cursor-pointer"
+                      className="flex-1 min-w-0 flex flex-col items-center group relative cursor-pointer"
                     >
                       <div
                         className={`${
                           isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                        } transition-opacity absolute -top-10 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none`}
+                        } ${tooltipAlignClass} transition-opacity absolute -top-10 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-20 pointer-events-none`}
                       >
                         <span className="text-zinc-400 mr-1">{item.month}:</span>
                         <strong className="text-white">{formatBRL(total)}</strong>
