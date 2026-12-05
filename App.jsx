@@ -44,7 +44,10 @@ import {
   Users,
   QrCode,
   ExternalLink,
-  Cloud
+  Cloud,
+  Settings,
+  CalendarClock,
+  ArrowRight
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './lib/supabaseClient.js';
 
@@ -488,8 +491,15 @@ export default function App() {
       return null;
     }
   });
+  const [demoMode, setDemoMode] = useState(() => {
+    return localStorage.getItem('rendaviva_demo_mode') === 'true';
+  });
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountNameDraft, setAccountNameDraft] = useState('');
+  const [accountSaving, setAccountSaving] = useState(false);
+  const [passwordResetSent, setPasswordResetSent] = useState(false);
+  const [authMode, setAuthMode] = useState('signup'); // 'login' | 'signup'
   const [authFullName, setAuthFullName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
@@ -613,7 +623,10 @@ export default function App() {
 
   const [assets, setAssets] = useState(() => {
     const saved = localStorage.getItem('rendaviva_assets');
-    if (!saved) return INITIAL_ASSETS;
+    if (!saved) {
+      const hasUser = Boolean(localStorage.getItem('rendaviva_local_user'));
+      return hasUser ? [] : INITIAL_ASSETS;
+    }
     const parsed = JSON.parse(saved);
     return parsed.map((a) => {
       const t = String(a.ticker || '').toUpperCase();
@@ -630,7 +643,10 @@ export default function App() {
 
   const [dividends, setDividends] = useState(() => {
     const saved = localStorage.getItem('rendaviva_dividends');
-    if (!saved) return INITIAL_DIVIDENDS;
+    if (!saved) {
+      const hasUser = Boolean(localStorage.getItem('rendaviva_local_user'));
+      return hasUser ? [] : INITIAL_DIVIDENDS;
+    }
     const parsed = JSON.parse(saved);
     const seen = new Set();
     return parsed
@@ -1516,17 +1532,11 @@ export default function App() {
   const loadCloudUserData = async (user) => {
     if (!user || !isSupabaseConfigured || !supabase) return;
     try {
-      const cleanUserEmail = String(user.email || '').toLowerCase().trim();
-      const { data: prof, error: profError } = await supabase
+      const { data: prof } = await supabase
         .from('profiles')
         .select('*')
-        .or(`id.eq.${user.id},email.eq.${cleanUserEmail}`)
-        .limit(1)
+        .eq('id', user.id)
         .maybeSingle();
-
-      if (profError) {
-        console.warn('Erro ao ler perfil Supabase:', profError.message);
-      }
 
       if (prof) {
         setUserProfile(prof);
@@ -1543,18 +1553,20 @@ export default function App() {
         .maybeSingle();
 
       if (port) {
-        if (Array.isArray(port.assets) && port.assets.length > 0) {
-          setAssets(port.assets);
-        }
-        if (Array.isArray(port.dividends) && port.dividends.length > 0) {
-          setDividends(port.dividends);
-        }
+        setAssets(Array.isArray(port.assets) ? port.assets : []);
+        setDividends(Array.isArray(port.dividends) ? port.dividends : []);
+        setPortfolioCleared(!Array.isArray(port.assets) || port.assets.length === 0);
         if (typeof port.income_goal === 'number') setIncomeGoal(port.income_goal);
         if (typeof port.patrimony_goal === 'number') setPatrimonyGoal(port.patrimony_goal);
         if (typeof port.goal_monthly_aporte === 'number') {
           setGoalMonthlyAporte(port.goal_monthly_aporte);
           setGoalMonthlyAporteInput(String(port.goal_monthly_aporte));
         }
+      } else {
+        // Novo usuário sem carteira salva na nuvem: inicia zerado (100% individual)
+        setAssets([]);
+        setDividends([]);
+        setPortfolioCleared(true);
       }
     } catch {
       // mantém dados locais se offline
@@ -1658,9 +1670,14 @@ export default function App() {
           });
           if (error) throw error;
           if (data?.user) {
+            setAssets([]);
+            setDividends([]);
+            setPortfolioCleared(true);
+            setDemoMode(false);
+            localStorage.removeItem('rendaviva_demo_mode');
             setCurrentUser(data.user);
             setShowAuthModal(false);
-            setSyncMessage('Conta criada com sucesso! Você iniciou no plano Gratuito.');
+            setSyncMessage('Conta gratuita criada com sucesso! Sua carteira começou zerada para você montar do seu jeito.');
             setTimeout(() => setSyncMessage(''), 5000);
           }
         } else {
@@ -1670,6 +1687,8 @@ export default function App() {
           });
           if (error) throw error;
           if (data?.user) {
+            setDemoMode(false);
+            localStorage.removeItem('rendaviva_demo_mode');
             setCurrentUser(data.user);
             await loadCloudUserData(data.user);
             setShowAuthModal(false);
@@ -1698,6 +1717,13 @@ export default function App() {
       plan: isPro ? 'pro' : 'free',
       subscription_status: isPro ? 'active' : 'inactive'
     };
+    if (authMode === 'signup') {
+      setAssets([]);
+      setDividends([]);
+      setPortfolioCleared(true);
+    }
+    setDemoMode(false);
+    localStorage.removeItem('rendaviva_demo_mode');
     localStorage.setItem('rendaviva_local_user', JSON.stringify(localUser));
     localStorage.setItem('rendaviva_local_profile', JSON.stringify(localProf));
     setCurrentUser(localUser);
@@ -1718,13 +1744,116 @@ export default function App() {
     }
     localStorage.removeItem('rendaviva_local_user');
     localStorage.removeItem('rendaviva_local_profile');
+    localStorage.removeItem('rendaviva_assets');
+    localStorage.removeItem('rendaviva_dividends');
+    localStorage.removeItem('rendaviva_notified_divs');
+    localStorage.removeItem('rendaviva_portfolio_cleared');
+    localStorage.removeItem('rendaviva_demo_mode');
+    setAssets(INITIAL_ASSETS);
+    setDividends(INITIAL_DIVIDENDS);
+    setPortfolioCleared(false);
+    setDemoMode(false);
     setCurrentUser(null);
     setUserProfile(null);
     setIsPro(false);
+    setShowAccountModal(false);
     if (activeTab === 'admin') setActiveTab('overview');
-    setSyncMessage('Você saiu da sua conta.');
+    setSyncMessage('Você saiu da sua conta com segurança.');
     setTimeout(() => setSyncMessage(''), 3500);
   };
+
+  const handleSaveAccountProfile = async (e) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    const trimmedName = accountNameDraft.trim();
+    if (!trimmedName) return;
+    setAccountSaving(true);
+    try {
+      if (isSupabaseConfigured && supabase) {
+        await supabase.auth.updateUser({ data: { full_name: trimmedName } });
+        await supabase
+          .from('profiles')
+          .update({ full_name: trimmedName, updated_at: new Date().toISOString() })
+          .eq('id', currentUser.id);
+      }
+      const updatedUser = {
+        ...currentUser,
+        user_metadata: { ...(currentUser.user_metadata || {}), full_name: trimmedName }
+      };
+      const updatedProfile = {
+        ...(userProfile || { id: currentUser.id, email: currentUser.email }),
+        full_name: trimmedName
+      };
+      setCurrentUser(updatedUser);
+      setUserProfile(updatedProfile);
+      localStorage.setItem('rendaviva_local_user', JSON.stringify(updatedUser));
+      localStorage.setItem('rendaviva_local_profile', JSON.stringify(updatedProfile));
+      setSyncMessage('Dados da conta atualizados com sucesso!');
+      setTimeout(() => setSyncMessage(''), 4000);
+    } catch {
+      setSyncMessage('Não foi possível atualizar o perfil agora.');
+      setTimeout(() => setSyncMessage(''), 4000);
+    } finally {
+      setAccountSaving(false);
+    }
+  };
+
+  const handleRequestPasswordReset = async () => {
+    if (!currentUser?.email) return;
+    if (isSupabaseConfigured && supabase) {
+      try {
+        await supabase.auth.resetPasswordForEmail(currentUser.email, {
+          redirectTo: window.location.origin
+        });
+        setPasswordResetSent(true);
+        setSyncMessage(`Link de redefinição de senha enviado para ${currentUser.email}!`);
+        setTimeout(() => setSyncMessage(''), 5000);
+      } catch {
+        setSyncMessage('Erro ao enviar e-mail de redefinição de senha.');
+        setTimeout(() => setSyncMessage(''), 4000);
+      }
+    } else {
+      setPasswordResetSent(true);
+      setSyncMessage('Conecte o Supabase na Vercel para habilitar envio de e-mail de redefinição.');
+      setTimeout(() => setSyncMessage(''), 4500);
+    }
+  };
+
+  const proExpirationInfo = useMemo(() => {
+    if (!isPro) return null;
+    const rawExp = userProfile?.plan_expires_at;
+    if (!rawExp) {
+      return {
+        hasDate: false,
+        formattedDate: 'Sem expiração definida',
+        daysRemaining: null,
+        isAnnual: false,
+        providerLabel: userProfile?.payment_provider || 'Ativo'
+      };
+    }
+    const expDate = new Date(rawExp);
+    const now = new Date();
+    const diffMs = expDate.getTime() - now.getTime();
+    const daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+    return {
+      hasDate: true,
+      formattedDate: expDate.toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      }),
+      daysRemaining,
+      isAnnual: daysRemaining > 45,
+      providerLabel:
+        userProfile?.payment_provider === 'kiwify'
+          ? 'Kiwify'
+          : userProfile?.payment_provider === 'mercadopago'
+          ? 'Mercado Pago Pix'
+          : userProfile?.payment_provider === 'manual_admin'
+          ? 'Liberação Admin'
+          : 'RendaViva Pro'
+    };
+  }, [isPro, userProfile]);
 
   const handleGenerateMercadoPagoPix = async () => {
     if (!currentUser) {
@@ -1769,16 +1898,14 @@ export default function App() {
     setAdminLoadingUsers(true);
     try {
       const res = await fetch('/api/admin/users', {
-        headers: { 'x-admin-email': String(currentUser.email || '').toLowerCase().trim() }
+        headers: { 'x-admin-email': currentUser.email }
       });
-      const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        const data = await res.json();
         setAdminUsersList(data.users || []);
-      } else {
-        setSyncMessage(`Erro Admin (${res.status}): ${data.error || 'Falha ao consultar Supabase'}`);
       }
-    } catch (err) {
-      setSyncMessage(`Erro de conexão Admin: ${err?.message || 'Falha de rede'}`);
+    } catch {
+      // ignora se sem backend
     } finally {
       setAdminLoadingUsers(false);
     }
@@ -2749,6 +2876,167 @@ export default function App() {
     }
   };
 
+  if (!currentUser && !demoMode) {
+    return (
+      <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col justify-between px-4 py-8">
+        <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
+          <RendaVivaLogo isPro={false} />
+          <button
+            type="button"
+            onClick={() => {
+              setDemoMode(true);
+              localStorage.setItem('rendaviva_demo_mode', 'true');
+            }}
+            className="text-xs font-semibold text-zinc-400 hover:text-white border border-zinc-800 hover:border-zinc-700 bg-[#161920] px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
+          >
+            Ver demonstração
+          </button>
+        </div>
+
+        <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-auto py-8">
+          <div className="lg:col-span-6 space-y-5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30">
+              <Sparkles className="w-3.5 h-3.5" />
+              Plataforma Oficial • @dentistaeinvestidor
+            </span>
+            <h1 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
+              Controle seus dividendos, patrimônio e metas em um só lugar.
+            </h1>
+            <p className="text-sm text-zinc-400 leading-relaxed">
+              Crie sua conta gratuita agora para montar sua carteira individual do zero, acompanhar proventos no Brasil e no exterior e evoluir rumo à sua liberdade financeira.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-xl p-3.5 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-white block">Carteira Individual na Nuvem</strong>
+                  <span className="text-zinc-400">Seus ativos e proventos salvos só na sua conta.</span>
+                </div>
+              </div>
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-xl p-3.5 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-[#FF6B00] shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-white block">Comece Grátis</strong>
+                  <span className="text-zinc-400">Cadastre até 6 ativos gratuitamente ou libere o Pro.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <div className="bg-[#161920] border border-zinc-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5">
+              <div className="grid grid-cols-2 gap-1 bg-[#0F1115] p-1 rounded-xl border border-zinc-800 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setAuthError('');
+                  }}
+                  className={`py-2.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                    authMode === 'signup' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Criar Conta Gratuita
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthError('');
+                  }}
+                  className={`py-2.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                    authMode === 'login' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Já tenho conta
+                </button>
+              </div>
+
+              <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+                {authMode === 'signup' && (
+                  <div>
+                    <label className="block text-xs text-zinc-400 mb-1">Nome completo</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Como deseja ser chamado(a)"
+                      value={authFullName}
+                      onChange={(e) => setAuthFullName(e.target.value)}
+                      className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">E-mail</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="seuemail@exemplo.com"
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Senha</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Mínimo 6 caracteres"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+
+                {authError && (
+                  <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
+                    {authError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:brightness-110 text-sm font-extrabold text-white shadow-lg shadow-[#FF6B00]/20 cursor-pointer disabled:opacity-50"
+                >
+                  <span>
+                    {authLoading
+                      ? 'Preparando sua carteira...'
+                      : authMode === 'signup'
+                      ? 'Criar Conta Gratuita e Entrar'
+                      : 'Entrar na Minha Carteira'}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+
+              <div className="pt-2 border-t border-zinc-800/80 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDemoMode(true);
+                    localStorage.setItem('rendaviva_demo_mode', 'true');
+                  }}
+                  className="text-xs text-zinc-400 hover:text-[#FF6B00] transition-colors cursor-pointer"
+                >
+                  Ou explorar modo demonstração sem cadastro →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer className="max-w-5xl w-full mx-auto text-center text-xs text-zinc-500">
+          RendaViva — Desenvolvido por <strong className="text-zinc-300">Marcel Mello</strong> (@dentistaeinvestidor)
+        </footer>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col">
       {/* Top Navbar */}
@@ -2760,10 +3048,24 @@ export default function App() {
           <div className="flex items-center gap-2 flex-wrap">
             {currentUser ? (
               <div className="flex items-center gap-1.5 bg-[#161920] border border-zinc-800 rounded-xl px-2.5 py-1.5 text-xs">
-                <User className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
-                <span className="font-semibold text-zinc-200 max-w-[110px] truncate">
-                  {userProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0]}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountNameDraft(
+                      userProfile?.full_name || currentUser.user_metadata?.full_name || ''
+                    );
+                    setPasswordResetSent(false);
+                    setShowAccountModal(true);
+                  }}
+                  className="flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer"
+                  title="Configurações da Conta e Validade do Plano"
+                >
+                  <User className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
+                  <span className="font-semibold text-zinc-200 max-w-[110px] truncate">
+                    {userProfile?.full_name || currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0]}
+                  </span>
+                  <Settings className="w-3.5 h-3.5 text-zinc-400 hover:text-[#FF6B00]" />
+                </button>
                 {isSupabaseConfigured && (
                   <Cloud
                     className={`w-3.5 h-3.5 ${
@@ -5918,6 +6220,188 @@ export default function App() {
                   : 'Cadastrar no Plano Gratuito'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIGURAÇÕES DA CONTA & VALIDADE DO PLANO PRO */}
+      {showAccountModal && currentUser && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 flex items-center justify-center">
+                  <Settings className="w-5 h-5 text-[#FF6B00]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Configurações da Conta</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Perfil, segurança e validade da sua assinatura
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* BLOCO DE STATUS E VALIDADE DO PLANO */}
+            <div
+              className={`rounded-2xl p-4 border space-y-3 ${
+                isPro
+                  ? 'bg-gradient-to-br from-[#FF6B00]/15 to-zinc-900 border-[#FF6B00]/40'
+                  : 'bg-zinc-900/90 border-zinc-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Plano Atual
+                  </span>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-base font-extrabold text-white">
+                      {isPro
+                        ? proExpirationInfo?.isAnnual
+                          ? 'RendaViva Pro — Plano Anual'
+                          : 'RendaViva Pro'
+                        : 'RendaViva Gratuito'}
+                    </span>
+                    <span
+                      className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                        isPro
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                          : 'bg-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      {isPro ? 'Ativo' : 'Free'}
+                    </span>
+                  </div>
+                </div>
+
+                {!isPro && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAccountModal(false);
+                      setShowPlanModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white cursor-pointer"
+                  >
+                    <Zap className="w-3.5 h-3.5 fill-current" />
+                    <span>Assinar Pro</span>
+                  </button>
+                )}
+              </div>
+
+              {isPro ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-zinc-800/80 text-xs">
+                  <div className="bg-zinc-950/70 rounded-xl p-3 border border-zinc-800/80">
+                    <span className="text-[11px] text-zinc-400 flex items-center gap-1">
+                      <CalendarClock className="w-3.5 h-3.5 text-[#FF6B00]" />
+                      Vencimento do Plano
+                    </span>
+                    <strong className="text-sm text-white block mt-0.5">
+                      {proExpirationInfo?.formattedDate}
+                    </strong>
+                  </div>
+
+                  <div className="bg-zinc-950/70 rounded-xl p-3 border border-zinc-800/80">
+                    <span className="text-[11px] text-zinc-400 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                      Tempo Restante
+                    </span>
+                    <strong
+                      className={`text-sm block mt-0.5 ${
+                        proExpirationInfo?.daysRemaining !== null && proExpirationInfo.daysRemaining <= 15
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
+                      }`}
+                    >
+                      {proExpirationInfo?.daysRemaining !== null
+                        ? `${proExpirationInfo.daysRemaining} ${
+                            proExpirationInfo.daysRemaining === 1 ? 'dia restante' : 'dias restantes'
+                          }`
+                        : `Via ${proExpirationInfo?.providerLabel}`}
+                    </strong>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">
+                  Você está usando o plano gratuito (limite de até 6 ativos). Faça upgrade para o{' '}
+                  <strong className="text-white">Plano Anual Pro</strong> para desbloquear todas as ferramentas por 12 meses.
+                </p>
+              )}
+            </div>
+
+            {/* DADOS DO PERFIL */}
+            <form onSubmit={handleSaveAccountProfile} className="space-y-3">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Nome de exibição</label>
+                <input
+                  type="text"
+                  required
+                  value={accountNameDraft}
+                  onChange={(e) => setAccountNameDraft(e.target.value)}
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">E-mail da conta (usado nas assinaturas)</label>
+                <input
+                  type="email"
+                  disabled
+                  value={currentUser.email || ''}
+                  className="w-full bg-zinc-950/60 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-zinc-400 cursor-not-allowed"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={accountSaving}
+                  className="px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                >
+                  {accountSaving ? 'Salvando...' : 'Salvar Dados da Conta'}
+                </button>
+              </div>
+            </form>
+
+            {/* SEGURANÇA, BACKUP E SAIR */}
+            <div className="pt-3 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRequestPasswordReset}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                >
+                  <Key className="w-3.5 h-3.5 text-[#FF6B00]" />
+                  <span>{passwordResetSent ? 'E-mail Enviado' : 'Redefinir Senha'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={exportBackupJSON}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Backup JSON</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSignOutClient}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sair da Conta</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
