@@ -47,7 +47,9 @@ import {
   Cloud,
   Settings,
   CalendarClock,
-  ArrowRight
+  ArrowRight,
+  Smartphone,
+  Share
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './lib/supabaseClient.js';
 
@@ -453,6 +455,62 @@ function PaywallOverlay({ onUnlock, price = 'R$ 19,90' }) {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
+
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isAppStandalone, setIsAppStandalone] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true
+    );
+  });
+  const [showInstallBanner, setShowInstallBanner] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem('rendaviva_install_banner_dismissed') !== 'true';
+  });
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
+
+  const isIosDevice = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  }, []);
+
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const handleAppInstalled = () => {
+      setIsAppStandalone(true);
+      setDeferredInstallPrompt(null);
+      setShowInstallBanner(false);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallAppClick = async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        setShowInstallBanner(false);
+      }
+      setDeferredInstallPrompt(null);
+      return;
+    }
+    setShowIosInstallGuide((prev) => !prev);
+  };
+
+  const dismissInstallBanner = () => {
+    setShowInstallBanner(false);
+    localStorage.setItem('rendaviva_install_banner_dismissed', 'true');
+  };
+
   const [overviewChartMode, setOverviewChartMode] = useState('dividends'); // 'dividends' | 'patrimony'
   const [dividendsRange, setDividendsRange] = useState('12m'); // '6m' | '12m' | 'all'
   const [patrimonyRange, setPatrimonyRange] = useState('12m'); // '6m' | '12m' | 'all'
@@ -3735,6 +3793,64 @@ export default function App() {
       )}
 
       <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-1">
+        {/* Banner discreto para instalar o RendaViva como App no celular */}
+        {!isAppStandalone && showInstallBanner && (
+          <div className="mb-5 bg-gradient-to-r from-[#161920] via-[#1B1F28] to-[#161920] border border-[#FF6B00]/35 rounded-2xl px-4 py-3 shadow-lg shadow-black/20">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/30 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-4 h-4 text-[#FF6B00]" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-white truncate">
+                    Instale o RendaViva na tela inicial do seu celular
+                  </p>
+                  <p className="text-[11px] text-zinc-400">
+                    Acesso rápido em tela cheia como aplicativo, sem precisar abrir o navegador.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleInstallAppClick}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white shadow shadow-[#FF6B00]/25 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{deferredInstallPrompt ? 'Instalar App' : 'Como Instalar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissInstallBanner}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition-colors cursor-pointer"
+                  title="Fechar aviso"
+                  aria-label="Fechar aviso de instalação"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {showIosInstallGuide && (
+              <div className="mt-3 pt-3 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-zinc-300">
+                <div className={`rounded-xl p-2.5 border ${isIosDevice ? 'bg-[#FF6B00]/10 border-[#FF6B00]/40' : 'bg-zinc-900/70 border-zinc-800'}`}>
+                  <strong className="text-white block mb-0.5">No iPhone / iPad (Safari):</strong>
+                  <span>
+                    Toque no botão <strong className="text-[#FF6B00]">Compartilhar</strong> (quadrado com seta para cima) na barra inferior e escolha <strong className="text-white">&quot;Adicionar à Tela de Início&quot;</strong>.
+                  </span>
+                </div>
+                <div className={`rounded-xl p-2.5 border ${!isIosDevice ? 'bg-[#FF6B00]/10 border-[#FF6B00]/40' : 'bg-zinc-900/70 border-zinc-800'}`}>
+                  <strong className="text-white block mb-0.5">No Android (Chrome):</strong>
+                  <span>
+                    Toque nos <strong className="text-[#FF6B00]">3 pontinhos</strong> no canto superior direito e selecione <strong className="text-white">&quot;Instalar aplicativo&quot;</strong> ou <strong className="text-white">&quot;Adicionar à tela inicial&quot;</strong>.
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* TAB 1: VISÃO GERAL */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
