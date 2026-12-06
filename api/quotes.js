@@ -1,3 +1,6 @@
+const QUOTE_CACHE_TTL_MS = 20000; // 20 segundos por símbolo/mercado
+const quoteCache = new Map();
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Método não permitido.' });
@@ -14,6 +17,14 @@ export default async function handler(req, res) {
     market === 'BR' ||
     rawSymbol.endsWith('.SA') ||
     /^[A-Z]{4}(3|4|5|6|11|12|13|14|39)$/.test(rawSymbol);
+
+  const cacheKey = `${isBrazilian ? 'BR' : 'US'}:${rawSymbol}`;
+  const now = Date.now();
+  const cached = quoteCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    res.setHeader('Cache-Control', 's-maxage=20, stale-while-revalidate=40');
+    return res.status(200).json({ ...cached.payload, cached: true });
+  }
 
   const brapiToken = String(process.env.VITE_BRAPI_TOKEN || process.env.BRAPI_TOKEN || '').trim();
 
@@ -36,7 +47,7 @@ export default async function handler(req, res) {
               latestDiv = Number(candidate.toFixed(4));
             }
           }
-          return res.status(200).json({
+          const payload = {
             symbol: cleanBr,
             price: Number(q.regularMarketPrice.toFixed(2)),
             changePct:
@@ -47,7 +58,10 @@ export default async function handler(req, res) {
             name: q.shortName || q.longName || cleanBr,
             currency: 'BRL',
             source: 'brapi'
-          });
+          };
+          quoteCache.set(cacheKey, { payload, expiresAt: now + QUOTE_CACHE_TTL_MS });
+          res.setHeader('Cache-Control', 's-maxage=20, stale-while-revalidate=40');
+          return res.status(200).json(payload);
         }
       }
     } catch {
@@ -82,7 +96,7 @@ export default async function handler(req, res) {
             ? Number((((price - prevClose) / prevClose) * 100).toFixed(2))
             : 0;
 
-        return res.status(200).json({
+        const payload = {
           symbol: rawSymbol,
           price: Number(price.toFixed(2)),
           changePct,
@@ -90,7 +104,10 @@ export default async function handler(req, res) {
           name: meta?.shortName || meta?.longName || rawSymbol,
           currency: meta?.currency || (isBrazilian ? 'BRL' : 'USD'),
           source: 'yahoo'
-        });
+        };
+        quoteCache.set(cacheKey, { payload, expiresAt: now + QUOTE_CACHE_TTL_MS });
+        res.setHeader('Cache-Control', 's-maxage=20, stale-while-revalidate=40');
+        return res.status(200).json(payload);
       }
     } catch {
       // tenta próximo endpoint
