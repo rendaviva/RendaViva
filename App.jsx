@@ -566,10 +566,7 @@ export default function App() {
     }
   ];
 
-  const [showGuidedTour, setShowGuidedTour] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return localStorage.getItem('rendaviva_tour_completed') !== 'true';
-  });
+  const [showGuidedTour, setShowGuidedTour] = useState(false);
   const [guidedTourStep, setGuidedTourStep] = useState(0);
 
   const startGuidedTour = () => {
@@ -1850,6 +1847,11 @@ export default function App() {
             setPortfolioCleared(true);
             setCurrentUser(data.user);
             setShowAuthModal(false);
+            if (localStorage.getItem('rendaviva_tour_completed') !== 'true') {
+              setGuidedTourStep(0);
+              setActiveTab('overview');
+              setShowGuidedTour(true);
+            }
             setSyncMessage('Conta gratuita criada com sucesso! Sua carteira começou zerada para você montar do seu jeito.');
             setTimeout(() => setSyncMessage(''), 5000);
           }
@@ -1904,6 +1906,11 @@ export default function App() {
     setUserProfile(localProf);
     setAuthLoading(false);
     setShowAuthModal(false);
+    if (authMode === 'signup' && localStorage.getItem('rendaviva_tour_completed') !== 'true') {
+      setGuidedTourStep(0);
+      setActiveTab('overview');
+      setShowGuidedTour(true);
+    }
     setSyncMessage(
       authMode === 'signup'
         ? 'Cadastro local criado! Conecte o Supabase na Vercel para sincronizar na nuvem.'
@@ -6916,10 +6923,10 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL: TOUR GUIADO INTERATIVO */}
+      {/* MODAL: TOUR GUIADO INTERATIVO (SEM ESCURECER O FUNDO PARA MANTER A TELA NÍTIDA) */}
       {showGuidedTour && GUIDED_TOUR_STEPS[guidedTourStep] && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <div className="bg-[#161920] border-2 border-[#FF6B00] rounded-3xl max-w-md w-full p-6 shadow-2xl shadow-black/70 space-y-4">
+        <div className="fixed inset-x-0 bottom-0 z-50 pointer-events-none flex justify-center p-3 sm:p-5">
+          <div className="pointer-events-auto bg-[#161920]/98 border-2 border-[#FF6B00] rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-[0_12px_40px_rgba(0,0,0,0.85)] space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30">
                 {GUIDED_TOUR_STEPS[guidedTourStep].badge}
