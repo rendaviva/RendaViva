@@ -676,7 +676,7 @@ export default function App() {
     currentPrice: '',
     dailyChangePct: '0',
     lastDiv: '',
-    payDay: '15'
+    payDay: ''
   });
 
   const [showPatrimonyAllocation, setShowPatrimonyAllocation] = useState(false);
@@ -2867,7 +2867,7 @@ export default function App() {
       currentPrice: Number(newAsset.currentPrice || newAsset.avgPrice),
       dailyChangePct: Number(newAsset.dailyChangePct || 0),
       lastDiv: Number(newAsset.lastDiv || 0),
-      payDay: Number(newAsset.payDay || 15)
+      payDay: newAsset.payDay === '' || newAsset.payDay === null || newAsset.payDay === undefined ? '' : Number(newAsset.payDay)
     };
     setAssets((prev) => [...prev, created]);
     setNewAsset({
@@ -2880,7 +2880,7 @@ export default function App() {
       currentPrice: '',
       dailyChangePct: '0',
       lastDiv: '',
-      payDay: '15'
+      payDay: ''
     });
     setShowAddAssetModal(false);
   };
@@ -2935,7 +2935,7 @@ export default function App() {
               currentPrice: Number(editingAsset.currentPrice) || 0,
               dailyChangePct: Number(editingAsset.dailyChangePct) || 0,
               lastDiv: Number(editingAsset.lastDiv) || 0,
-              payDay: Number(editingAsset.payDay) || 15
+              payDay: editingAsset.payDay === '' || editingAsset.payDay === null || editingAsset.payDay === undefined ? '' : Number(editingAsset.payDay)
             }
           : a
       )
@@ -3046,7 +3046,7 @@ export default function App() {
           ticker: a.ticker,
           category: a.category,
           currency: a.currency,
-          date: `${ym}-${String(a.payDay).padStart(2, '0')}`,
+          date: `${ym}-${String(a.payDay || 15).padStart(2, '0')}`,
           amount: Number((a.qty * a.lastDiv).toFixed(2)),
           status: 'Provisionado',
           type: FIXED_INCOME_CATEGORIES.includes(a.category)
