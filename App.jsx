@@ -57,6 +57,7 @@ const ASSET_CATEGORIES = [
   'FIIs',
   'FiAgro',
   'Ações BR',
+  'ETF BR',
   'Stocks',
   'REITs',
   'ETF Exterior',
@@ -73,6 +74,7 @@ const FIXED_INCOME_CATEGORIES = ['Tesouro Direto', 'CDB', 'LCI / LCA', 'Time Dep
 const CATEGORY_COLORS = {
   'FIIs': { bg: 'bg-[#FF6B00]', hex: '#FF6B00' },
   'Ações BR': { bg: 'bg-emerald-500', hex: '#10B981' },
+  'ETF BR': { bg: 'bg-orange-400', hex: '#FB923C' },
   'Stocks': { bg: 'bg-blue-500', hex: '#3B82F6' },
   'REITs': { bg: 'bg-sky-400', hex: '#38BDF8' },
   'ETF Exterior': { bg: 'bg-amber-400', hex: '#FBBF24' },
@@ -2215,7 +2217,7 @@ export default function App() {
 
     const isBrazilian =
       asset.currency === 'BRL' ||
-      ['FIIs', 'FiAgro', 'Ações BR'].includes(asset.category) ||
+      ['FIIs', 'FiAgro', 'Ações BR', 'ETF BR'].includes(asset.category) ||
       /^[A-Z]{4}(3|4|5|6|11|12|13|14|39)$/.test(rawTicker);
 
     // Fonte Principal (Servidor Vercel /api/quotes — sem bloqueio de CORS e ultra-rápido para EUA e BR)
@@ -2310,7 +2312,7 @@ export default function App() {
   const isB3Asset = (asset) => {
     const t = String(asset?.ticker || '').trim().toUpperCase();
     return (
-      ['FIIs', 'FiAgro', 'Ações BR'].includes(asset?.category) ||
+      ['FIIs', 'FiAgro', 'Ações BR', 'ETF BR'].includes(asset?.category) ||
       /^[A-Z]{4}(3|4|5|6|11|12|13|14|39)$/.test(t)
     );
   };
@@ -2410,7 +2412,7 @@ export default function App() {
       return;
     }
 
-    const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'FiAgro' || a.category === 'Ações BR');
+    const brAssets = assets.filter((a) => a.category === 'FIIs' || a.category === 'FiAgro' || a.category === 'Ações BR' || a.category === 'ETF BR');
     setIsSyncingQuotes(true);
     setSyncMessage('');
     let updatedCount = 0;
@@ -3268,6 +3270,8 @@ export default function App() {
         return 'Grupo 07 - Código 03 (FiAgro)';
       case 'Ações BR':
         return 'Grupo 03 - Código 01 (Ações)';
+      case 'ETF BR':
+        return 'Grupo 07 - Código 09 (ETFs Brasil)';
       case 'Stocks':
         return 'Grupo 03 - Código 01 (Stocks Exterior)';
       case 'REITs':
