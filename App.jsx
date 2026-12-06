@@ -777,6 +777,326 @@ export default function App() {
 
   // Integração Oficial Área do Investidor B3 (Exclusivo Pro)
   const [showB3OfficialModal, setShowB3OfficialModal] = useState(false);
+  const [b3ModalTab, setB3ModalTab] = useState('extract'); // 'extract' | 'api'
+  const [b3ExtractFileName, setB3ExtractFileName] = useState('');
+  const [b3ExtractError, setB3ExtractError] = useState('');
+  const [b3Preview, setB3Preview] = useState(null);
+  const b3ExtractInputRef = useRef(null);
+
+  const parseBrNumber = (raw) => {
+    if (typeof raw === 'number') return isFinite(raw) ? raw : 0;
+    if (!raw) return 0;
+    const cleaned = String(raw)
+      .replace(/R\$|US\$|\$/gi, '')
+      .replace(/\s+/g, '')
+      .trim();
+    if (!cleaned) return 0;
+    if (cleaned.includes(',') && cleaned.includes('.')) {
+      const n = parseFloat(cleaned.replace(/\./g, '').replace(',', '.'));
+      return isNaN(n) ? 0 : n;
+    }
+    if (cleaned.includes(',')) {
+      const n = parseFloat(cleaned.replace(',', '.'));
+      return isNaN(n) ? 0 : n;
+    }
+    const n = parseFloat(cleaned);
+    return isNaN(n) ? 0 : n;
+  };
+
+  const parseBrDateToIso = (raw) => {
+    const str = String(raw || '').trim();
+    if (!str) return '2026-12-15';
+    const dmyMatch = str.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})/);
+    if (dmyMatch) {
+      return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+    }
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    }
+    return '2026-12-15';
+  };
+
+  const inferB3Category = (ticker, rawType = '') => {
+    const t = String(ticker || '').toUpperCase().trim();
+    const hint = String(rawType || '').toLowerCase();
+    if (hint.includes('fiagro')) return 'FiAgro';
+    if (hint.includes('fii') || hint.includes('imobili')) return 'FIIs';
+    if (hint.includes('tesouro')) return 'Tesouro Direto';
+    if (hint.includes('cdb')) return 'CDB';
+    if (hint.includes('lci') || hint.includes('lca')) return 'LCI / LCA';
+    if (/^[A-Z]{4}11$/.test(t)) {
+      const units = new Set(['TAEE11', 'SANB11', 'KLBN11', 'ALUP11', 'ENGI11', 'BPAC11', 'IGTI11', 'SAPR11', 'CPLE11']);
+      if (units.has(t)) return 'Ações BR';
+      if (['KNCA11', 'RZAG11', 'VGIA11', 'FGAA11', 'SNAG11'].includes(t)) return 'FiAgro';
+      return 'FIIs';
+    }
+    if (/^[A-Z]{4}(3|4|5|6)$/.test(t)) return 'Ações BR';
+    return 'Ações BR';
+  };
+
+  const splitCsvLine = (line, delimiter) => {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+      } else if (ch === delimiter && !inQuotes) {
+        result.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  };
+
+  const parseB3TextContent = (contentText) => {
+    const rawLines = String(contentText || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (rawLines.length < 2) {
+      return { positions: [], dividends: [], ignoredCount: rawLines.length };
+    }
+
+    const firstLine = rawLines[0];
+    const semiCount = (firstLine.match(/;/g) || []).length;
+    const commaCount = (firstLine.match(/,/g) || []).length;
+    const delimiter = semiCount >= commaCount ? ';' : ',';
+
+    const headers = splitCsvLine(firstLine, delimiter).map((h) =>
+      h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    );
+
+    const findCol = (candidates) =>
+      headers.findIndex((h) => candidates.some((c) => h.includes(c)));
+
+    const idxTicker = findCol(['ticker', 'ativo', 'codigo', 'papel', 'produto']);
+    const idxQty = findCol(['quantidade', 'qtd', 'qtde']);
+    const idxPrice = findCol(['preco medio', 'pm', 'valor unitario', 'preco', 'cotacao']);
+    const idxTotal = findCol(['valor total', 'valor atualizado', 'valor operacao', 'valor liquido', 'valor']);
+    const idxDate = findCol(['data', 'pagamento', 'movimentacao', 'liquidacao']);
+    const idxEvent = findCol(['tipo', 'evento', 'movimentacao', 'historico', 'operacao']);
+
+    const positions = [];
+    const dividends = [];
+    let ignoredCount = 0;
+
+    for (let i = 1; i < rawLines.length; i++) {
+      const cols = splitCsvLine(rawLines[i], delimiter);
+      const rawAssetField = idxTicker >= 0 ? cols[idxTicker] : cols[0];
+      if (!rawAssetField) {
+        ignoredCount++;
+        continue;
+      }
+
+      const tickerMatch = String(rawAssetField).toUpperCase().match(/\b([A-Z]{4}(?:3|4|5|6|11|12|13|14|39))\b/);
+      const ticker = tickerMatch
+        ? tickerMatch[1]
+        : String(rawAssetField).split('-')[0].trim().toUpperCase();
+
+      if (!ticker || ticker.length < 4) {
+        ignoredCount++;
+        continue;
+      }
+
+      const qty = idxQty >= 0 ? parseBrNumber(cols[idxQty]) : 0;
+      const unitPrice = idxPrice >= 0 ? parseBrNumber(cols[idxPrice]) : 0;
+      const totalValue = idxTotal >= 0 ? parseBrNumber(cols[idxTotal]) : 0;
+      const eventText = idxEvent >= 0 ? String(cols[idxEvent] || '') : '';
+      const dateIso = idxDate >= 0 ? parseBrDateToIso(cols[idxDate]) : '2026-12-15';
+
+      const lowerEvent = eventText.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const isDividendRow =
+        lowerEvent.includes('dividendo') ||
+        lowerEvent.includes('jcp') ||
+        lowerEvent.includes('rendimento') ||
+        lowerEvent.includes('provento');
+
+      if (isDividendRow && totalValue > 0) {
+        const divType = lowerEvent.includes('jcp')
+          ? 'JCP'
+          : lowerEvent.includes('dividendo')
+          ? 'Dividendo'
+          : 'Rendimento';
+        dividends.push({
+          id: Date.now() + i + Math.floor(Math.random() * 1000),
+          ticker,
+          category: inferB3Category(ticker, eventText),
+          currency: 'BRL',
+          date: dateIso,
+          amount: Number(totalValue.toFixed(2)),
+          status: 'Recebido',
+          type: divType
+        });
+      } else if (qty > 0 || totalValue > 0) {
+        const resolvedQty = qty > 0 ? qty : 1;
+        const resolvedPrice =
+          unitPrice > 0
+            ? unitPrice
+            : totalValue > 0 && resolvedQty > 0
+            ? Number((totalValue / resolvedQty).toFixed(4))
+            : 0;
+
+        positions.push({
+          ticker,
+          name: String(rawAssetField).trim(),
+          category: inferB3Category(ticker, eventText),
+          currency: 'BRL',
+          qty: resolvedQty,
+          avgPrice: resolvedPrice,
+          currentPrice: resolvedPrice,
+          dailyChangePct: 0,
+          lastDiv: 0,
+          payDay: 15
+        });
+      } else {
+        ignoredCount++;
+      }
+    }
+
+    return { positions, dividends, ignoredCount };
+  };
+
+  const handleB3ExtractFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setB3ExtractError('');
+    setB3ExtractFileName(file.name);
+    setB3Preview(null);
+
+    const lowerName = file.name.toLowerCase();
+    try {
+      if (lowerName.endsWith('.csv') || lowerName.endsWith('.txt')) {
+        const text = await file.text();
+        const parsed = parseB3TextContent(text);
+        if (parsed.positions.length === 0 && parsed.dividends.length === 0) {
+          setB3ExtractError(
+            'Não foi possível identificar ativos ou proventos válidos nesse arquivo. Confira se há colunas de ativo/ticker, quantidade e valores.'
+          );
+          return;
+        }
+        setB3Preview(parsed);
+        return;
+      }
+
+      if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
+        // Lê planilhas XML (.xlsx) de forma leve sem adicionar dependências externas
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        const textDecoder = new TextDecoder('utf-8', { fatal: false });
+        const rawStr = textDecoder.decode(bytes);
+        const rows = [];
+        const rowMatches = rawStr.match(/<row[^>]*>[\s\S]*?<\/row>/g) || [];
+        for (const rXml of rowMatches) {
+          const cells = [];
+          const cellMatches = rXml.match(/<c[^>]*>[\s\S]*?<\/c>/g) || [];
+          for (const cXml of cellMatches) {
+            const vMatch = cXml.match(/<v>([\s\S]*?)<\/v>/);
+            const tMatch = cXml.match(/<t[^>]*>([\s\S]*?)<\/t>/);
+            const val = tMatch ? tMatch[1] : vMatch ? vMatch[1] : '';
+            cells.push(val.replace(/&amp;/g, '&').replace(/;/g, ' '));
+          }
+          if (cells.some(Boolean)) {
+            rows.push(cells.join(';'));
+          }
+        }
+        const parsed = parseB3TextContent(rows.join('\n'));
+        if (parsed.positions.length === 0 && parsed.dividends.length === 0) {
+          setB3ExtractError(
+            'Para maior precisão em planilhas Excel da B3, você também pode salvar/exportar como .CSV ou conferir se as colunas de ativo e valor estão preenchidas.'
+          );
+          return;
+        }
+        setB3Preview(parsed);
+        return;
+      }
+
+      setB3ExtractError('Formato não suportado. Envie um arquivo .CSV, .XLSX ou .XLS exportado da B3.');
+    } catch {
+      setB3ExtractError('Falha ao ler o arquivo selecionado. Tente novamente.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleConfirmB3ExtractImport = () => {
+    if (!b3Preview) return;
+    setPortfolioCleared(false);
+    localStorage.setItem('rendaviva_portfolio_cleared', 'false');
+
+    if (b3Preview.positions.length > 0) {
+      setAssets((prev) => {
+        const mapByTicker = new Map(prev.map((a) => [String(a.ticker || '').toUpperCase(), { ...a }]));
+        b3Preview.positions.forEach((pos, idx) => {
+          const t = String(pos.ticker || '').toUpperCase();
+          if (!t) return;
+          const existing = mapByTicker.get(t);
+          if (existing) {
+            mapByTicker.set(t, {
+              ...existing,
+              qty: pos.qty > 0 ? pos.qty : existing.qty,
+              avgPrice: pos.avgPrice > 0 ? pos.avgPrice : existing.avgPrice,
+              currentPrice:
+                existing.currentPrice > 0
+                  ? existing.currentPrice
+                  : pos.currentPrice > 0
+                  ? pos.currentPrice
+                  : existing.avgPrice
+            });
+          } else {
+            mapByTicker.set(t, {
+              id: Date.now() + idx + Math.floor(Math.random() * 1000),
+              ...pos
+            });
+          }
+        });
+        return Array.from(mapByTicker.values());
+      });
+    }
+
+    if (b3Preview.dividends.length > 0) {
+      setDividends((prev) => {
+        const existingKeys = new Set(
+          prev.map(
+            (d) =>
+              `${String(d.ticker || '').toUpperCase()}|${d.date}|${String(d.type || '').toUpperCase()}|${Number(
+                d.amount || 0
+              ).toFixed(2)}`
+          )
+        );
+        const uniqueNew = b3Preview.dividends.filter((d) => {
+          const key = `${String(d.ticker || '').toUpperCase()}|${d.date}|${String(d.type || '').toUpperCase()}|${Number(
+            d.amount || 0
+          ).toFixed(2)}`;
+          if (existingKeys.has(key)) return false;
+          existingKeys.add(key);
+          return true;
+        });
+        return uniqueNew.length > 0 ? [...uniqueNew, ...prev] : prev;
+      });
+    }
+
+    setB3Connection((prev) => ({
+      ...prev,
+      lastSyncAt: new Date().toLocaleString('pt-BR')
+    }));
+
+    const posCount = b3Preview.positions.length;
+    const divCount = b3Preview.dividends.length;
+    setB3Preview(null);
+    setB3ExtractFileName('');
+    setShowB3OfficialModal(false);
+    setSyncMessage(
+      `Extrato da B3 importado: ${posCount} ativo(s) e ${divCount} provento(s) processado(s) sem duplicidade!`
+    );
+    setTimeout(() => setSyncMessage(''), 5000);
+  };
   const [b3Connection, setB3Connection] = useState(() => {
     try {
       const saved = localStorage.getItem('rendaviva_b3_official');
@@ -4588,6 +4908,28 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (!isPro) {
+                      setShowPlanModal(true);
+                      return;
+                    }
+                    setB3ModalTab('extract');
+                    setB3ExtractError('');
+                    setShowB3OfficialModal(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-xs font-semibold text-[#FF6B00] transition-colors cursor-pointer"
+                  title="Importar extrato (.CSV / .XLSX) da B3 para a carteira e proventos"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Importar Extrato B3</span>
+                  {!isPro && (
+                    <span className="text-[9px] bg-gradient-to-r from-amber-500 to-[#FF6B00] text-white font-extrabold px-1.5 py-0.2 rounded-full">
+                      Pro
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     if (!isPro && assets.length >= 6) {
                       setSyncMessage('Você atingiu o limite de 6 ativos do plano Gratuito. Assine o Pro para cadastrar ativos ilimitados!');
                       setShowPlanModal(true);
@@ -6117,10 +6459,10 @@ export default function App() {
         </div>
       </footer>
 
-      {/* MODAL: INTEGRAÇÃO OFICIAL ÁREA DO INVESTIDOR B3 (EXCLUSIVO PRO) */}
+      {/* MODAL: ÁREA DO INVESTIDOR B3 — EXTRATO (.CSV / .XLSX) & CONEXÃO OFICIAL */}
       {showB3OfficialModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
+          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 flex items-center justify-center">
@@ -6134,7 +6476,7 @@ export default function App() {
                     </span>
                   </div>
                   <p className="text-[11px] text-zinc-400">
-                    Integração oficial via API B3 (Posição, Movimentações e Proventos)
+                    Importe seu extrato (.CSV / .XLSX) ou conecte via API oficial da B3
                   </p>
                 </div>
               </div>
@@ -6146,7 +6488,128 @@ export default function App() {
               </button>
             </div>
 
-            {b3Connection.status === 'connected' ? (
+            <div className="grid grid-cols-2 gap-1 bg-[#0F1115] p-1 rounded-xl border border-zinc-800 text-xs">
+              <button
+                type="button"
+                onClick={() => setB3ModalTab('extract')}
+                className={`py-2 px-3 rounded-lg font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                  b3ModalTab === 'extract' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Extrato (.CSV / .XLSX)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setB3ModalTab('api')}
+                className={`py-2 px-3 rounded-lg font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                  b3ModalTab === 'api' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Conexão Direta B3</span>
+              </button>
+            </div>
+
+            {b3ModalTab === 'extract' ? (
+              <div className="space-y-4">
+                <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-4 space-y-2 text-xs text-zinc-300 leading-relaxed">
+                  <p>
+                    Selecione o arquivo <strong>.CSV</strong> ou <strong>.XLSX</strong> exportado da B3 com sua posição ou movimentações/proventos.
+                  </p>
+                  <p className="text-[11px] text-zinc-400">
+                    Ativos e rendimentos/dividendos/JCP são validados e importados sem duplicar lançamentos já existentes.
+                  </p>
+                </div>
+
+                <input
+                  ref={b3ExtractInputRef}
+                  type="file"
+                  accept=".csv,.xlsx,.xls,.txt"
+                  onChange={handleB3ExtractFileChange}
+                  className="hidden"
+                />
+
+                <div
+                  onClick={() => b3ExtractInputRef.current?.click()}
+                  className="border-2 border-dashed border-zinc-700 hover:border-[#FF6B00] rounded-2xl p-6 text-center cursor-pointer transition-colors bg-[#0F1115]/60"
+                >
+                  <Upload className="w-7 h-7 text-[#FF6B00] mx-auto mb-2" />
+                  <div className="text-sm font-bold text-white">
+                    {b3ExtractFileName ? b3ExtractFileName : 'Clique para escolher o extrato (.CSV ou .XLSX)'}
+                  </div>
+                  <div className="text-[11px] text-zinc-400 mt-1">
+                    Suporta separadores por ponto e vírgula (;) ou vírgula (,) e valores em R$
+                  </div>
+                </div>
+
+                {b3ExtractError && (
+                  <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3.5 py-2.5 rounded-xl">
+                    {b3ExtractError}
+                  </div>
+                )}
+
+                {b3Preview && (
+                  <div className="bg-zinc-900/90 border border-emerald-500/30 rounded-2xl p-4 space-y-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-emerald-400">Pré-visualização do Extrato</span>
+                      {b3Preview.ignoredCount > 0 && (
+                        <span className="text-[11px] text-zinc-400">
+                          {b3Preview.ignoredCount} linha(s) ignorada(s)
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="bg-[#0F1115] border border-zinc-800 rounded-xl p-3">
+                        <span className="text-zinc-400 block text-[11px]">Ativos / Posições</span>
+                        <strong className="text-base text-white">{b3Preview.positions.length}</strong>
+                      </div>
+                      <div className="bg-[#0F1115] border border-zinc-800 rounded-xl p-3">
+                        <span className="text-zinc-400 block text-[11px]">Proventos Identificados</span>
+                        <strong className="text-base text-emerald-400">{b3Preview.dividends.length}</strong>
+                      </div>
+                    </div>
+
+                    {b3Preview.positions.length > 0 && (
+                      <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+                        {b3Preview.positions.slice(0, 8).map((p, i) => (
+                          <div key={i} className="flex items-center justify-between text-[11px] text-zinc-300 py-1 border-b border-zinc-800/60">
+                            <span>
+                              <strong className="text-white">{p.ticker}</strong> • {p.category}
+                            </span>
+                            <span>
+                              {p.qty} unid. • {p.avgPrice > 0 ? formatBRL(p.avgPrice) : '—'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setB3Preview(null);
+                          setB3ExtractFileName('');
+                        }}
+                        className="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+                      >
+                        Limpar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmB3ExtractImport}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Confirmar Importação</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : b3Connection.status === 'connected' ? (
               <div className="space-y-4">
                 <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 space-y-2">
                   <div className="flex items-center justify-between">
