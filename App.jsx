@@ -604,6 +604,12 @@ export default function App() {
   // MODAL DE OFERTA DE ASSINATURA + PIX MERCADO PAGO + KIWIFY
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [billingPeriod, setBillingPeriod] = useState('monthly'); // 'monthly' | 'yearly'
+
+  useEffect(() => {
+    if (showPlanModal && userProfile?.payment_provider === 'mentoria_5m') {
+      setBillingPeriod('yearly');
+    }
+  }, [showPlanModal, userProfile?.payment_provider]);
   const [pixCheckoutData, setPixCheckoutData] = useState(null);
   const [isGeneratingPix, setIsGeneratingPix] = useState(false);
   const [pixCopied, setPixCopied] = useState(false);
@@ -6218,7 +6224,7 @@ export default function App() {
             </div>
 
             <div className="p-6 space-y-5 bg-[#161920]">
-              {!isPro && (
+              {(!isPro || userProfile?.payment_provider === 'mentoria_5m') && (
                 <div className="flex justify-center">
                   <div className="bg-[#0F1115] p-1 rounded-xl border border-zinc-800 inline-flex items-center">
                     <button
