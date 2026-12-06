@@ -3685,7 +3685,7 @@ export default function App() {
               {b3Connection.status === 'connected' && isPro && (
                 <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
               )}
-              {!isPro && (
+              {(!isPro || userProfile?.payment_provider === 'mentoria_5m') && (
                 <span className="text-[9px] bg-gradient-to-r from-amber-500 to-[#FF6B00] text-white font-extrabold px-1.5 py-0.2 rounded-full">
                   Pro
                 </span>
@@ -6209,7 +6209,9 @@ export default function App() {
               <Zap className="w-11 h-11 text-white fill-current mx-auto mb-2.5" />
               <h2 className="text-2xl font-extrabold tracking-tight font-sans">Liberar Acesso RendaViva Pro</h2>
               <p className="text-xs text-white/90 mt-1.5 max-w-sm mx-auto leading-relaxed">
-                {isPro 
+                {userProfile?.payment_provider === 'mentoria_5m'
+                  ? 'Você está com seus 5 meses gratuitos da mentoria ativos e já pode garantir a renovação anual com 50% OFF (R$ 74,95/ano).'
+                  : isPro 
                   ? 'Você já é assinante e conta com todos os recursos desbloqueados!' 
                   : 'Sua jornada inteligente como investidor começa aqui com o plano completo.'}
               </p>
@@ -6295,16 +6297,36 @@ export default function App() {
               </div>
 
               <div className="pt-4 border-t border-zinc-800 flex flex-col items-center gap-3">
-                {!isPro ? (
+                {(!isPro || userProfile?.payment_provider === 'mentoria_5m') ? (
                   <>
-                    <div className="text-center">
-                      <div className="text-3xl font-extrabold text-white">
-                        {billingPeriod === 'monthly' ? 'R$ 19,90' : 'R$ 149,90'}
-                        <span className="text-xs text-zinc-400 font-normal"> / {billingPeriod === 'monthly' ? 'mês' : 'ano'}</span>
+                    {userProfile?.payment_provider === 'mentoria_5m' && (
+                      <div className="w-full bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-center text-xs text-emerald-300">
+                        <strong>Bônus Mentoria (5 Meses) Ativo</strong> • Renovação Anual com 50% OFF: <strong>R$ 74,95/ano</strong>
                       </div>
-                      <p className="text-[11px] text-zinc-400 mt-1">
-                        {billingPeriod === 'yearly' ? 'Equivale a apenas R$ 12,49 por mês' : 'Cobrado mensalmente no cartão ou Pix'}
-                      </p>
+                    )}
+                    <div className="text-center">
+                      {billingPeriod === 'yearly' && userProfile?.payment_provider === 'mentoria_5m' ? (
+                        <>
+                          <div className="text-xs text-zinc-500 line-through">R$ 149,90/ano</div>
+                          <div className="text-3xl font-extrabold text-white">
+                            R$ 74,95
+                            <span className="text-xs text-zinc-400 font-normal"> / ano</span>
+                          </div>
+                          <p className="text-[11px] text-emerald-400 mt-1 font-semibold">
+                            50% OFF exclusivo da mentoria • Equivale a R$ 6,24/mês
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-3xl font-extrabold text-white">
+                            {billingPeriod === 'monthly' ? 'R$ 19,90' : 'R$ 149,90'}
+                            <span className="text-xs text-zinc-400 font-normal"> / {billingPeriod === 'monthly' ? 'mês' : 'ano'}</span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400 mt-1">
+                            {billingPeriod === 'yearly' ? 'Equivale a apenas R$ 12,49 por mês' : 'Cobrado mensalmente no cartão ou Pix'}
+                          </p>
+                        </>
+                      )}
                     </div>
 
                     <div className="w-full flex flex-col gap-2.5">
@@ -6323,7 +6345,13 @@ export default function App() {
                         <QrCode className="w-4 h-4" />
                         {isGeneratingPix
                           ? 'Gerando QR Code Pix...'
-                          : `Pagar via Pix Instantâneo (${billingPeriod === 'monthly' ? 'R$ 19,90' : 'R$ 149,90'})`}
+                          : `Pagar via Pix Instantâneo (${
+                              billingPeriod === 'monthly'
+                                ? 'R$ 19,90'
+                                : userProfile?.payment_provider === 'mentoria_5m'
+                                ? 'R$ 74,95'
+                                : 'R$ 149,90'
+                            })`}
                       </button>
 
                       {pixCheckoutData && (
