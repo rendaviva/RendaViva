@@ -49,7 +49,8 @@ import {
   CalendarClock,
   ArrowRight,
   Smartphone,
-  Share
+  Share,
+  HelpCircle
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from './lib/supabaseClient.js';
 
@@ -511,6 +512,85 @@ export default function App() {
   const dismissInstallBanner = () => {
     setShowInstallBanner(false);
     localStorage.setItem('rendaviva_install_banner_dismissed', 'true');
+  };
+
+  // TOUR GUIADO INTERATIVO
+  const GUIDED_TOUR_STEPS = [
+    {
+      tab: 'overview',
+      badge: 'Passo 1 de 6 • Visão Geral',
+      title: 'Bem-vindo ao RendaViva!',
+      description:
+        'Aqui você acompanha seu Patrimônio Consolidado (Brasil, Exterior e Cripto), a Renda Passiva Mensal estimada, seu Yield on Cost e a evolução dos proventos.',
+      tip: 'Toque no card de Patrimônio Consolidado para abrir o gráfico de alocação ou em Proventos do Mês para ver os próximos pagamentos.'
+    },
+    {
+      tab: 'portfolio',
+      badge: 'Passo 2 de 6 • Carteira',
+      title: 'Cadastre seus Ativos e Aportes',
+      description:
+        'Na aba Carteira você filtra por classe (FIIs, Ações BR, ETF BR, Stocks, REITs, Cripto e Renda Fixa) e cadastra seus investimentos pelo botão "+ Novo Ativo".',
+      tip: 'Use "+ Aporte" em cada linha para registrar novas compras e recalcular o preço médio automaticamente, e "Atualizar Cotações" para puxar preços atualizados.'
+    },
+    {
+      tab: 'dividends',
+      badge: 'Passo 3 de 6 • Proventos',
+      title: 'Controle sua Agenda de Dividendos',
+      description:
+        'Acompanhe o histórico mensal de recebimentos e os pagamentos provisionados. Basta tocar no status de qualquer provento para marcar como "Recebido".',
+      tip: 'Use "Gerar Proventos do Mês" para lançar automaticamente os rendimentos previstos dos seus ativos cadastrados.'
+    },
+    {
+      tab: 'goals',
+      badge: 'Passo 4 de 6 • Metas',
+      title: 'Defina suas Metas de Liberdade Financeira',
+      description:
+        'Configure sua Meta de Renda Passiva mensal e sua Meta de Patrimônio alvo, acompanhando os marcos de 25%, 50%, 75% e 100%.',
+      tip: 'Informe seu aporte mensal planejado no topo da aba para calcular o tempo estimado até atingir cada objetivo.'
+    },
+    {
+      tab: 'simulator',
+      badge: 'Passo 5 de 6 • Ferramentas Pro',
+      title: 'Simulador de FIIs & Análise de Ações',
+      description:
+        'Calcule o Número Mágico e o efeito bola de neve nos FIIs, e avalie ações pelo Preço Justo de Benjamin Graham e Preço Teto de Décio Bazin.',
+      tip: 'Na aba Análise de Ações, digite qualquer ticker (ex: PETR4, BBAS3, VALE3) e clique em "Atualizar & Analisar".'
+    },
+    {
+      tab: 'irpf',
+      badge: 'Passo 6 de 6 • IRPF & App',
+      title: 'Imposto de Renda e App no Celular',
+      description:
+        'Na aba Imposto de Renda você encontra os totais separados por ficha e textos prontos de Bens e Direitos com botão de copiar com um toque.',
+      tip: 'Para usar em tela cheia como aplicativo, adicione o RendaViva à Tela de Início pelo navegador do seu iPhone ou Android.'
+    }
+  ];
+
+  const [showGuidedTour, setShowGuidedTour] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem('rendaviva_tour_completed') !== 'true';
+  });
+  const [guidedTourStep, setGuidedTourStep] = useState(0);
+
+  const startGuidedTour = () => {
+    setGuidedTourStep(0);
+    setActiveTab(GUIDED_TOUR_STEPS[0].tab);
+    setShowGuidedTour(true);
+  };
+
+  const closeGuidedTour = () => {
+    setShowGuidedTour(false);
+    localStorage.setItem('rendaviva_tour_completed', 'true');
+  };
+
+  const goToGuidedTourStep = (nextIdx) => {
+    if (nextIdx < 0) return;
+    if (nextIdx >= GUIDED_TOUR_STEPS.length) {
+      closeGuidedTour();
+      return;
+    }
+    setGuidedTourStep(nextIdx);
+    setActiveTab(GUIDED_TOUR_STEPS[nextIdx].tab);
   };
 
   const [overviewChartMode, setOverviewChartMode] = useState('dividends'); // 'dividends' | 'patrimony'
@@ -3589,6 +3669,17 @@ export default function App() {
             </button>
 
 
+
+            {/* Botão para abrir o Tour Guiado */}
+            <button
+              type="button"
+              onClick={startGuidedTour}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
+              title="Abrir guia passo a passo de como usar o RendaViva"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-[#FF6B00]" />
+              <span className="text-[11px]">Tour</span>
+            </button>
 
             {/* Botão para Ocultar / Exibir Cotações (USD, IBOV, BTC, S&P 500) */}
             <button
@@ -6821,6 +6912,90 @@ export default function App() {
                   : 'Cadastrar no Plano Gratuito'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: TOUR GUIADO INTERATIVO */}
+      {showGuidedTour && GUIDED_TOUR_STEPS[guidedTourStep] && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+          <div className="bg-[#161920] border-2 border-[#FF6B00] rounded-3xl max-w-md w-full p-6 shadow-2xl shadow-black/70 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30">
+                {GUIDED_TOUR_STEPS[guidedTourStep].badge}
+              </span>
+              <button
+                type="button"
+                onClick={closeGuidedTour}
+                className="text-zinc-400 hover:text-white p-1 cursor-pointer"
+                title="Fechar tutorial"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {GUIDED_TOUR_STEPS.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => goToGuidedTourStep(i)}
+                  className={`h-1.5 flex-1 rounded-full transition-all cursor-pointer ${
+                    i === guidedTourStep
+                      ? 'bg-[#FF6B00]'
+                      : i < guidedTourStep
+                      ? 'bg-emerald-500/70'
+                      : 'bg-zinc-800'
+                  }`}
+                  aria-label={`Ir para passo ${i + 1}`}
+                />
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-extrabold text-white">
+                {GUIDED_TOUR_STEPS[guidedTourStep].title}
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                {GUIDED_TOUR_STEPS[guidedTourStep].description}
+              </p>
+              <div className="bg-[#0F1115] border border-zinc-800 rounded-xl p-3 text-xs text-zinc-300">
+                <strong className="text-[#FF6B00]">Dica: </strong>
+                {GUIDED_TOUR_STEPS[guidedTourStep].tip}
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={closeGuidedTour}
+                className="text-xs text-zinc-400 hover:text-zinc-200 underline cursor-pointer"
+              >
+                Pular tour
+              </button>
+
+              <div className="flex items-center gap-2">
+                {guidedTourStep > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => goToGuidedTourStep(guidedTourStep - 1)}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                  >
+                    Anterior
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => goToGuidedTourStep(guidedTourStep + 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white shadow-lg shadow-[#FF6B00]/25 cursor-pointer"
+                >
+                  <span>
+                    {guidedTourStep === GUIDED_TOUR_STEPS.length - 1 ? 'Concluir Tour' : 'Próximo'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
