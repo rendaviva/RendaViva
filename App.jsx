@@ -456,6 +456,49 @@ function PaywallOverlay({ onUnlock, price = 'R$ 19,90' }) {
   );
 }
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMsg: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMsg: error?.message || 'Erro inesperado na renderização.' };
+  }
+
+  componentDidCatch() {
+    // evita tela preta silenciosa
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#161920] border border-zinc-800 rounded-2xl p-6 text-center space-y-4">
+            <h2 className="text-lg font-bold text-white">Atualização do RendaViva</h2>
+            <p className="text-xs text-zinc-400">
+              Ocorreu uma falha temporária ao carregar a tela ({this.state.errorMsg}). Clique abaixo para recarregar.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if ('caches' in window) {
+                  caches.keys().then((keys) => keys.forEach((k) => caches.delete(k)));
+                }
+                window.location.reload();
+              }}
+              className="px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white cursor-pointer"
+            >
+              Limpar Cache e Recarregar
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
 
@@ -604,12 +647,6 @@ export default function App() {
   // MODAL DE OFERTA DE ASSINATURA + PIX MERCADO PAGO + KIWIFY
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [billingPeriod, setBillingPeriod] = useState('monthly'); // 'monthly' | 'yearly'
-
-  useEffect(() => {
-    if (showPlanModal && userProfile?.payment_provider === 'mentoria_5m') {
-      setBillingPeriod('yearly');
-    }
-  }, [showPlanModal, userProfile?.payment_provider]);
   const [pixCheckoutData, setPixCheckoutData] = useState(null);
   const [isGeneratingPix, setIsGeneratingPix] = useState(false);
   const [pixCopied, setPixCopied] = useState(false);
@@ -636,6 +673,12 @@ export default function App() {
       return null;
     }
   });
+
+  useEffect(() => {
+    if (showPlanModal && userProfile?.payment_provider === 'mentoria_5m') {
+      setBillingPeriod('yearly');
+    }
+  }, [showPlanModal, userProfile?.payment_provider]);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [accountNameDraft, setAccountNameDraft] = useState('');
@@ -3588,6 +3631,7 @@ export default function App() {
   }
 
   return (
+    <AppErrorBoundary>
     <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-[#0F1115]/95 backdrop-blur-md border-b border-zinc-800/80 pt-3.5">
@@ -7296,5 +7340,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </AppErrorBoundary>
   );
 }
