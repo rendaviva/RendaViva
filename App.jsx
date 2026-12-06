@@ -4047,7 +4047,7 @@ export default function App() {
                   title="Clique para ver os próximos dividendos a receber"
                 >
                   <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
-                    <span>PROVENTOS DO MÊS (DEZ)</span>
+                    <span>PROVENTOS DO MÊS ({new Date().toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '').toUpperCase()})</span>
                     <div className="flex items-center gap-1.5">
                       <Calendar className="w-4 h-4 text-[#FF6B00]" />
                       <ChevronDown
