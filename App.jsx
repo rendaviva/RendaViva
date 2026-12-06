@@ -2075,6 +2075,8 @@ export default function App() {
           ? 'Kiwify'
           : userProfile?.payment_provider === 'mercadopago'
           ? 'Mercado Pago Pix'
+          : userProfile?.payment_provider === 'mentoria_5m'
+          ? 'Bônus Mentoria (5 Meses)'
           : userProfile?.payment_provider === 'manual_admin'
           ? 'Liberação Admin'
           : 'RendaViva Pro'
@@ -2137,8 +2139,12 @@ export default function App() {
     }
   };
 
-  const handleAdminToggleUserPlan = async (targetUserId, newPlan) => {
+  const handleAdminToggleUserPlan = async (targetUserId, newPlan, durationDays = null, labelSuffix = '') => {
     if (!isAdminUser) return;
+    const expiresAt =
+      newPlan === 'pro' && typeof durationDays === 'number' && durationDays > 0
+        ? new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString()
+        : null;
     try {
       const res = await fetch('/api/admin/users', {
         method: 'PATCH',
@@ -2146,9 +2152,15 @@ export default function App() {
           'Content-Type': 'application/json',
           'x-admin-email': currentUser.email
         },
-        body: JSON.stringify({ userId: targetUserId, plan: newPlan })
+        body: JSON.stringify({
+          userId: targetUserId,
+          plan: newPlan,
+          ...(durationDays ? { days: durationDays, plan_expires_at: expiresAt } : {})
+        })
       });
       if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const resolvedExpiry = data?.user?.plan_expires_at || data?.plan_expires_at || expiresAt;
         setAdminUsersList((prev) =>
           prev.map((u) =>
             u.id === targetUserId
@@ -2156,7 +2168,8 @@ export default function App() {
                   ...u,
                   plan: newPlan,
                   subscription_status: newPlan === 'pro' ? 'active' : 'inactive',
-                  payment_provider: newPlan === 'pro' ? 'manual_admin' : null
+                  payment_provider: newPlan === 'pro' ? (durationDays === 150 ? 'mentoria_5m' : 'manual_admin') : null,
+                  plan_expires_at: newPlan === 'pro' ? resolvedExpiry : null
                 }
               : u
           )
@@ -2164,8 +2177,12 @@ export default function App() {
         if (currentUser?.id === targetUserId) {
           setIsPro(newPlan === 'pro');
         }
-        setSyncMessage(`Plano do cliente atualizado para ${newPlan.toUpperCase()}!`);
-        setTimeout(() => setSyncMessage(''), 4000);
+        setSyncMessage(
+          labelSuffix
+            ? `Acesso Pro (${labelSuffix}) liberado com sucesso!`
+            : `Plano do cliente atualizado para ${newPlan.toUpperCase()}!`
+        );
+        setTimeout(() => setSyncMessage(''), 4500);
       }
     } catch {
       setSyncMessage('Erro ao atualizar plano do cliente.');
@@ -5993,23 +6010,33 @@ export default function App() {
                                 : '—'}
                             </td>
                             <td className="py-3.5 px-4 text-right">
-                              {client.plan === 'pro' ? (
+                              <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
                                 <button
                                   type="button"
-                                  onClick={() => handleAdminToggleUserPlan(client.id, 'free')}
-                                  className="px-3 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer"
+                                  onClick={() => handleAdminToggleUserPlan(client.id, 'pro', 150, '5 Meses Mentoria')}
+                                  className="px-2.5 py-1 rounded-lg bg-[#FF6B00]/15 hover:bg-[#FF6B00] text-[#FF6B00] hover:text-white border border-[#FF6B00]/40 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                                  title="Liberar 150 dias (5 meses) de acesso Pro gratuito para aluno da mentoria"
                                 >
-                                  Mudar p/ Gratuito
+                                  5 Meses (Mentoria)
                                 </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAdminToggleUserPlan(client.id, 'pro')}
-                                  className="px-3 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 text-xs font-semibold cursor-pointer"
-                                >
-                                  Liberar Pro
-                                </button>
-                              )}
+                                {client.plan === 'pro' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAdminToggleUserPlan(client.id, 'free')}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer whitespace-nowrap"
+                                  >
+                                    Mudar p/ Gratuito
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAdminToggleUserPlan(client.id, 'pro')}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                                  >
+                                    Liberar Pro
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
