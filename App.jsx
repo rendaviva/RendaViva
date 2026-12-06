@@ -3476,7 +3476,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 bg-[#0F1115]/95 backdrop-blur-md border-b border-zinc-800/80 pt-7 sm:pt-3.5">
+      <header className="sticky top-0 z-30 bg-[#0F1115]/95 backdrop-blur-md border-b border-zinc-800/80 pt-5 sm:pt-3.5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <RendaVivaLogo isPro={isPro} />
 
