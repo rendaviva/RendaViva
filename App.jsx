@@ -3665,7 +3665,7 @@ export default function App() {
               { id: 'dividends', label: 'Proventos', icon: Calendar, badge: !isPro && 'Pro' },
               { id: 'patrimony', label: 'Patrimônio', icon: BarChart3, badge: !isPro && 'Pro' },
               { id: 'goals', label: 'Metas', icon: Target, badge: !isPro && 'Pro' },
-              { id: 'simulator', label: 'Simulador', icon: Calculator, badge: !isPro && 'Pro' },
+              { id: 'simulator', label: 'Simulador de FIIs', icon: Calculator, badge: !isPro && 'Pro' },
               { id: 'valuation', label: 'Análise de Ações', icon: Search, badge: !isPro && 'Pro' },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' },
               ...(isAdminUser ? [{ id: 'admin', label: 'Clientes (Admin)', icon: Users }] : [])
