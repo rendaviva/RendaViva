@@ -986,8 +986,54 @@ export default function App() {
       }
 
       if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls')) {
-        // Lê planilhas XML (.xlsx) de forma leve sem adicionar dependências externas
         const buffer = await file.arrayBuffer();
+        let XLSX = window.XLSX || null;
+        if (!XLSX) {
+          try {
+            const mod = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+            XLSX = mod?.default || mod;
+          } catch {
+            // tenta carregar script global do SheetJS caso import dinâmico seja bloqueado
+          }
+        }
+        if (!XLSX) {
+          await new Promise((resolve) => {
+            const existing = document.querySelector('script[data-sheetjs-loader="true"]');
+            if (existing) {
+              existing.addEventListener('load', resolve, { once: true });
+              existing.addEventListener('error', resolve, { once: true });
+              return;
+            }
+            const script = document.createElement('script');
+            script.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.full.min.js';
+            script.async = true;
+            script.dataset.sheetjsLoader = 'true';
+            script.onload = resolve;
+            script.onerror = resolve;
+            document.head.appendChild(script);
+          });
+          XLSX = window.XLSX || null;
+        }
+
+        if (XLSX && typeof XLSX.read === 'function' && typeof XLSX.utils?.sheet_to_csv === 'function') {
+          const workbook = XLSX.read(buffer, { type: 'array' });
+          const allCsvParts = [];
+          for (const sheetName of workbook.SheetNames || []) {
+            const sheet = workbook.Sheets[sheetName];
+            if (!sheet) continue;
+            const csvPart = XLSX.utils.sheet_to_csv(sheet, { FS: ';', blankrows: false });
+            if (csvPart && csvPart.trim()) {
+              allCsvParts.push(csvPart);
+            }
+          }
+          const parsed = parseB3TextContent(allCsvParts.join('\n'));
+          if (parsed.positions.length > 0 || parsed.dividends.length > 0) {
+            setB3Preview(parsed);
+            return;
+          }
+        }
+
+        // Fallback leve caso o navegador esteja offline e sem SheetJS em cache
         const bytes = new Uint8Array(buffer);
         const textDecoder = new TextDecoder('utf-8', { fatal: false });
         const rawStr = textDecoder.decode(bytes);
@@ -1009,7 +1055,7 @@ export default function App() {
         const parsed = parseB3TextContent(rows.join('\n'));
         if (parsed.positions.length === 0 && parsed.dividends.length === 0) {
           setB3ExtractError(
-            'Para maior precisão em planilhas Excel da B3, você também pode salvar/exportar como .CSV ou conferir se as colunas de ativo e valor estão preenchidas.'
+            'Não foi possível ler os ativos ou proventos dessa planilha .XLSX. Verifique sua conexão ou tente exportar o extrato em .CSV.'
           );
           return;
         }
