@@ -1261,6 +1261,9 @@ export default function App() {
     }
 
     try {
+      if (silent) {
+        // B3/IBOV focado no fechamento do pregão e sincronização manual/B3
+      } else {
       const ibovRes = await fetch(`https://brapi.dev/api/quote/%5EBVSP`);
       if (ibovRes.ok) {
         const ibovData = await ibovRes.json();
@@ -1306,6 +1309,7 @@ export default function App() {
         }
       } catch {
         // mantém valor atual se indisponível
+      }
       }
     }
 
@@ -1492,12 +1496,12 @@ export default function App() {
     };
   }, []);
 
-  // Atualização contínua dos índices (S&P 500, IBOV, USD) a cada 10 segundos
+  // Atualização contínua dos índices (S&P 500, IBOV, USD) a cada 25 segundos para reduzir carga em APIs
   useEffect(() => {
     fetchMarketHeaderIndicators(true);
     const interval = setInterval(() => {
       fetchMarketHeaderIndicators(true);
-    }, 10000);
+    }, 25000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -2247,9 +2251,21 @@ export default function App() {
     return null;
   };
 
+  const isB3Asset = (asset) => {
+    const t = String(asset?.ticker || '').trim().toUpperCase();
+    return (
+      ['FIIs', 'FiAgro', 'Ações BR'].includes(asset?.category) ||
+      /^[A-Z]{4}(3|4|5|6|11|12|13|14|39)$/.test(t)
+    );
+  };
+
   // Atualiza automaticamente as cotações de todos os ativos da carteira (Brasil + Exterior + Cripto)
   const refreshAllPortfolioQuotes = async (silent = false) => {
-    const quotableAssets = assets.filter((a) => !FIXED_INCOME_CATEGORIES.includes(a.category));
+    const quotableAssets = assets.filter((a) => {
+      if (FIXED_INCOME_CATEGORIES.includes(a.category)) return false;
+      if (silent && isB3Asset(a)) return false;
+      return true;
+    });
     if (quotableAssets.length === 0) {
       if (!silent) {
         setSyncMessage('Cadastre um ativo de renda variável para atualizar a cotação.');
@@ -2260,17 +2276,36 @@ export default function App() {
 
     if (!silent) setIsSyncingQuotes(true);
     try {
-      const results = await Promise.all(
-        quotableAssets.map(async (asset) => {
-          const quote = await fetchUniversalAssetQuote(asset);
-          return { id: asset.id, quote };
+      // Deduplica consultas por ticker + classe + moeda para evitar chamadas repetidas
+      const uniqueKeyMap = new Map();
+      quotableAssets.forEach((asset) => {
+        const key = `${String(asset.ticker || '').trim().toUpperCase()}|${asset.category}|${asset.currency}`;
+        if (!uniqueKeyMap.has(key)) {
+          uniqueKeyMap.set(key, asset);
+        }
+      });
+
+      const uniqueEntries = Array.from(uniqueKeyMap.entries());
+      const fetchedQuotes = await Promise.all(
+        uniqueEntries.map(async ([key, sampleAsset]) => {
+          const quote = await fetchUniversalAssetQuote(sampleAsset);
+          return { key, quote };
         })
       );
 
-      const updatesById = new Map();
-      results.forEach(({ id, quote }) => {
+      const quoteByKey = new Map();
+      fetchedQuotes.forEach(({ key, quote }) => {
         if (quote && quote.price > 0) {
-          updatesById.set(id, quote);
+          quoteByKey.set(key, quote);
+        }
+      });
+
+      const updatesById = new Map();
+      quotableAssets.forEach((asset) => {
+        const key = `${String(asset.ticker || '').trim().toUpperCase()}|${asset.category}|${asset.currency}`;
+        const q = quoteByKey.get(key);
+        if (q) {
+          updatesById.set(asset.id, q);
         }
       });
 
