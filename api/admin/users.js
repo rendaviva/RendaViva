@@ -1,56 +1,68 @@
-import { getSupabaseAdmin } from '../billing/_supabaseAdmin.js';
+import { createClient } from '@supabase/supabase-js';
 
 export default async function handler(req, res) {
-  const adminEmail = String(process.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com')
-    .toLowerCase()
-    .trim();
-  const requesterEmail = String(req.headers['x-admin-email'] || '')
-    .toLowerCase()
-    .trim();
+  const adminEmail = String(process.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com').toLowerCase().trim();
+  const reqEmail = String(req.headers['x-admin-email'] || '').toLowerCase().trim();
 
-  if (!requesterEmail || requesterEmail !== adminEmail) {
-    return res.status(403).json({ error: 'Acesso restrito ao administrador do RendaViva.' });
+  if (!reqEmail || reqEmail !== adminEmail) {
+    return res.status(403).json({ error: 'Acesso restrito ao administrador.' });
   }
 
-  const supabaseAdmin = getSupabaseAdmin();
-  if (!supabaseAdmin) {
-    return res.status(503).json({
-      error: 'Configure SUPABASE_SERVICE_ROLE_KEY e VITE_SUPABASE_URL (ou SUPABASE_URL) na Vercel.'
-    });
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !serviceKey) {
+    return res.status(500).json({ error: 'Variáveis SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY não configuradas.' });
   }
+
+  const supabaseAdmin = createClient(supabaseUrl, serviceKey);
 
   if (req.method === 'GET') {
     const { data, error } = await supabaseAdmin
       .from('profiles')
-      .select('id, email, full_name, plan, subscription_status, payment_provider, plan_expires_at, created_at')
-      .order('created_at', { ascending: false });
+      .select('*')
+      .order('updated_at', { ascending: false });
 
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
     return res.status(200).json({ users: data || [] });
   }
 
   if (req.method === 'PATCH') {
-    const { userId, plan } = req.body || {};
-    if (!userId || !['free', 'pro'].includes(plan)) {
-      return res.status(400).json({ error: 'userId e plan ("free" ou "pro") são obrigatórios.' });
+    const { userId, plan, days, plan_expires_at } = req.body || {};
+    if (!userId || !['pro', 'free'].includes(plan)) {
+      return res.status(400).json({ error: 'Parâmetros userId e plan inválidos.' });
     }
 
-    const expiresAt =
-      plan === 'pro' ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString() : null;
+    let computedExpiry = null;
+    if (plan === 'pro') {
+      if (plan_expires_at) {
+        computedExpiry = plan_expires_at;
+      } else if (typeof days === 'number' && days > 0) {
+        computedExpiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+      }
+    }
 
-    const { error } = await supabaseAdmin
+    const updatePayload = {
+      plan,
+      subscription_status: plan === 'pro' ? 'active' : 'inactive',
+      payment_provider: plan === 'pro' ? (days === 150 ? 'mentoria_5m' : 'manual_admin') : null,
+      plan_expires_at: plan === 'pro' ? computedExpiry : null,
+      updated_at: new Date().toISOString()
+    };
+
+    const { data, error } = await supabaseAdmin
       .from('profiles')
-      .update({
-        plan,
-        subscription_status: plan === 'pro' ? 'active' : 'inactive',
-        payment_provider: plan === 'pro' ? 'manual_admin' : null,
-        plan_expires_at: expiresAt,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', userId);
+      .update(updatePayload)
+      .eq('id', userId)
+      .select()
+      .maybeSingle();
 
-    if (error) return res.status(500).json({ error: error.message });
-    return res.status(200).json({ updated: true, userId, plan });
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+    return res.status(200).json({ ok: true, user: data });
   }
 
   return res.status(405).json({ error: 'Método não permitido.' });
