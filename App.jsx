@@ -781,6 +781,7 @@ export default function App() {
   const [b3ExtractFileName, setB3ExtractFileName] = useState('');
   const [b3ExtractError, setB3ExtractError] = useState('');
   const [b3Preview, setB3Preview] = useState(null);
+  const [b3SelectedTickers, setB3SelectedTickers] = useState({});
   const b3ExtractInputRef = useRef(null);
 
   const parseBrNumber = (raw) => {
@@ -890,11 +891,17 @@ export default function App() {
       headers.findIndex((h) => candidates.some((c) => h.includes(c)));
 
     const idxTicker = findCol(['ticker', 'ativo', 'codigo', 'papel', 'produto']);
-    const idxQty = findCol(['quantidade', 'qtd', 'qtde']);
+    const idxQtyBuy = findCol(['quantidade (compra)', 'qtd compra', 'quantidade compra']);
+    const idxQtySell = findCol(['quantidade (venda)', 'qtd venda', 'quantidade venda']);
+    const idxQty = headers.findIndex(
+      (h) => (h.includes('quantidade') || h.includes('qtd') || h.includes('qtde')) && !h.includes('compra') && !h.includes('venda')
+    );
+    const idxPriceBuy = findCol(['preco medio (compra)', 'preco compra']);
     const idxPrice = findCol(['preco medio', 'pm', 'preco unitario', 'valor unitario', 'preco', 'cotacao', 'fechamento']);
+    const idxTotalBuy = findCol(['valor liquido (compra)', 'valor total (compra)', 'valor compra']);
     const idxTotal = findCol(['valor total', 'valor atualizado', 'valor operacao', 'valor liquido', 'valor']);
     const idxDate = findCol(['data', 'pagamento', 'liquidacao']);
-    const idxEvent = findCol(['movimentacao', 'evento', 'tipo', 'historico', 'operacao']);
+    const idxEvent = findCol(['tipo de movimentacao', 'movimentacao', 'evento', 'tipo', 'historico', 'operacao']);
     const idxDirection = findCol(['entrada/saida', 'direcao', 'credito/debito']);
 
     const positionMap = new Map();
@@ -919,9 +926,19 @@ export default function App() {
         continue;
       }
 
-      const qty = idxQty >= 0 ? parseBrNumber(cols[idxQty]) : 0;
-      const unitPrice = idxPrice >= 0 ? parseBrNumber(cols[idxPrice]) : 0;
-      const totalValue = idxTotal >= 0 ? parseBrNumber(cols[idxTotal]) : 0;
+      const buyQty = idxQtyBuy >= 0 ? parseBrNumber(cols[idxQtyBuy]) : 0;
+      const sellQty = idxQtySell >= 0 ? parseBrNumber(cols[idxQtySell]) : 0;
+      const genericQty = idxQty >= 0 ? parseBrNumber(cols[idxQty]) : 0;
+      const unitPrice = idxPriceBuy >= 0 && parseBrNumber(cols[idxPriceBuy]) > 0
+        ? parseBrNumber(cols[idxPriceBuy])
+        : idxPrice >= 0
+        ? parseBrNumber(cols[idxPrice])
+        : 0;
+      const totalValue = idxTotalBuy >= 0 && parseBrNumber(cols[idxTotalBuy]) > 0
+        ? parseBrNumber(cols[idxTotalBuy])
+        : idxTotal >= 0
+        ? parseBrNumber(cols[idxTotal])
+        : 0;
       const eventText = idxEvent >= 0 ? String(cols[idxEvent] || '') : '';
       const dirText = idxDirection >= 0 ? String(cols[idxDirection] || '') : '';
       const dateIso = idxDate >= 0 ? parseBrDateToIso(cols[idxDate]) : '2026-12-15';
@@ -963,9 +980,17 @@ export default function App() {
           status: 'Recebido',
           type: divType
         });
-      } else if (qty > 0 || (unitPrice > 0 && totalValue > 0)) {
+      } else if (buyQty > 0 || sellQty > 0 || genericQty > 0 || (unitPrice > 0 && totalValue > 0)) {
         const isOutflow = lowerDir.includes('saida') || lowerDir.includes('debito') || lowerEvent.includes('venda');
-        const effectiveQty = qty > 0 ? (isOutflow ? -qty : qty) : 0;
+        const effectiveQty =
+          buyQty > 0 || sellQty > 0
+            ? buyQty - sellQty
+            : genericQty > 0
+            ? isOutflow
+              ? -genericQty
+              : genericQty
+            : 0;
+
         const resolvedPrice =
           unitPrice > 0
             ? unitPrice
@@ -973,20 +998,21 @@ export default function App() {
             ? Number((totalValue / Math.abs(effectiveQty)).toFixed(4))
             : 0;
 
-        if (effectiveQty === 0 && resolvedPrice <= 0) {
+        if (effectiveQty === 0) {
           ignoredCount++;
           continue;
         }
 
         const prev = positionMap.get(ticker);
         if (!prev) {
+          const initialQty = Math.max(0, effectiveQty);
           positionMap.set(ticker, {
             ticker,
             name: String(rawAssetField).trim(),
             category: inferB3Category(ticker, eventText),
             currency: 'BRL',
-            qty: Math.max(0, effectiveQty),
-            totalCost: Math.max(0, effectiveQty) * resolvedPrice,
+            qty: initialQty,
+            totalCost: initialQty * resolvedPrice,
             avgPrice: resolvedPrice,
             currentPrice: resolvedPrice,
             dailyChangePct: 0,
@@ -1011,8 +1037,9 @@ export default function App() {
       }
     }
 
+    // Mantém apenas ativos com saldo líquido positivo (descarta posições zeradas / já vendidas)
     const positions = Array.from(positionMap.values())
-      .filter((p) => p.qty > 0 || p.avgPrice > 0)
+      .filter((p) => p.qty > 0)
       .map(({ totalCost, ...rest }) => rest);
 
     return { positions, dividends, ignoredCount };
@@ -1036,7 +1063,7 @@ export default function App() {
           );
           return;
         }
-        setB3Preview(parsed);
+        setB3Preview(parsed); setB3SelectedTickers(Object.fromEntries((parsed.positions || []).map((p) => [p.ticker, true])));
         return;
       }
 
@@ -1083,7 +1110,7 @@ export default function App() {
           }
           const parsed = parseB3TextContent(allCsvParts.join('\n'));
           if (parsed.positions.length > 0 || parsed.dividends.length > 0) {
-            setB3Preview(parsed);
+            setB3Preview(parsed); setB3SelectedTickers(Object.fromEntries((parsed.positions || []).map((p) => [p.ticker, true])));
             return;
           }
         }
@@ -1114,7 +1141,7 @@ export default function App() {
           );
           return;
         }
-        setB3Preview(parsed);
+        setB3Preview(parsed); setB3SelectedTickers(Object.fromEntries((parsed.positions || []).map((p) => [p.ticker, true])));
         return;
       }
 
@@ -1131,10 +1158,11 @@ export default function App() {
     setPortfolioCleared(false);
     localStorage.setItem('rendaviva_portfolio_cleared', 'false');
 
-    if (b3Preview.positions.length > 0) {
+    const selectedPositions = b3Preview.positions.filter((p) => b3SelectedTickers[p.ticker] !== false);
+    if (selectedPositions.length > 0) {
       setAssets((prev) => {
         const mapByTicker = new Map(prev.map((a) => [String(a.ticker || '').toUpperCase(), { ...a }]));
-        b3Preview.positions.forEach((pos, idx) => {
+        selectedPositions.forEach((pos, idx) => {
           const t = String(pos.ticker || '').toUpperCase();
           if (!t) return;
           const existing = mapByTicker.get(t);
@@ -1197,7 +1225,7 @@ export default function App() {
       lastSyncAt: new Date().toLocaleString('pt-BR')
     }));
 
-    const posCount = b3Preview.positions.length;
+    const posCount = selectedPositions.length;
     const divCount = b3Preview.dividends.length;
     setB3Preview(null);
     setB3ExtractFileName('');
@@ -6682,17 +6710,47 @@ export default function App() {
                     </div>
 
                     {b3Preview.positions.length > 0 && (
-                      <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
-                        {b3Preview.positions.slice(0, 8).map((p, i) => (
-                          <div key={i} className="flex items-center justify-between text-[11px] text-zinc-300 py-1 border-b border-zinc-800/60">
-                            <span>
-                              <strong className="text-white">{p.ticker}</strong> • {p.category}
-                            </span>
-                            <span>
-                              {p.qty} unid. • {p.avgPrice > 0 ? formatBRL(p.avgPrice) : '—'}
-                            </span>
-                          </div>
-                        ))}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                          <span>Desmarque ativos que você já vendeu:</span>
+                          <span>
+                            {b3Preview.positions.filter((p) => b3SelectedTickers[p.ticker] !== false).length} de {b3Preview.positions.length} selecionados
+                          </span>
+                        </div>
+                        <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
+                          {b3Preview.positions.map((p, i) => {
+                            const checked = b3SelectedTickers[p.ticker] !== false;
+                            return (
+                              <label
+                                key={i}
+                                className={`flex items-center justify-between text-[11px] py-1.5 px-2 rounded-lg border cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-[#0F1115]/90 border-zinc-800 text-zinc-200'
+                                    : 'bg-zinc-950/40 border-zinc-900 text-zinc-500 line-through'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) =>
+                                      setB3SelectedTickers((prev) => ({
+                                        ...prev,
+                                        [p.ticker]: e.target.checked
+                                      }))
+                                    }
+                                    className="accent-[#FF6B00] rounded cursor-pointer"
+                                  />
+                                  <strong className={checked ? 'text-white' : 'text-zinc-500'}>{p.ticker}</strong>
+                                  <span>• {p.category}</span>
+                                </span>
+                                <span>
+                                  {p.qty} unid. • {p.avgPrice > 0 ? formatBRL(p.avgPrice) : '—'}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 
