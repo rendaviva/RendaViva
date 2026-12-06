@@ -869,7 +869,20 @@ export default function App() {
     const commaCount = (firstLine.match(/,/g) || []).length;
     const delimiter = semiCount >= commaCount ? ';' : ',';
 
-    const headers = splitCsvLine(firstLine, delimiter).map((h) =>
+    // Detecta dinamicamente a linha de cabeçalho (planilhas da B3 às vezes têm título antes do cabeçalho)
+    let headerIdx = 0;
+    for (let idx = 0; idx < Math.min(10, rawLines.length); idx++) {
+      const normLine = rawLines[idx].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (
+        (normLine.includes('produto') || normLine.includes('ativo') || normLine.includes('codigo') || normLine.includes('ticker') || normLine.includes('papel')) &&
+        (normLine.includes('quantidade') || normLine.includes('valor') || normLine.includes('movimentacao') || normLine.includes('preco'))
+      ) {
+        headerIdx = idx;
+        break;
+      }
+    }
+
+    const headers = splitCsvLine(rawLines[headerIdx], delimiter).map((h) =>
       h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     );
 
@@ -878,16 +891,17 @@ export default function App() {
 
     const idxTicker = findCol(['ticker', 'ativo', 'codigo', 'papel', 'produto']);
     const idxQty = findCol(['quantidade', 'qtd', 'qtde']);
-    const idxPrice = findCol(['preco medio', 'pm', 'valor unitario', 'preco', 'cotacao']);
+    const idxPrice = findCol(['preco medio', 'pm', 'preco unitario', 'valor unitario', 'preco', 'cotacao', 'fechamento']);
     const idxTotal = findCol(['valor total', 'valor atualizado', 'valor operacao', 'valor liquido', 'valor']);
-    const idxDate = findCol(['data', 'pagamento', 'movimentacao', 'liquidacao']);
-    const idxEvent = findCol(['tipo', 'evento', 'movimentacao', 'historico', 'operacao']);
+    const idxDate = findCol(['data', 'pagamento', 'liquidacao']);
+    const idxEvent = findCol(['movimentacao', 'evento', 'tipo', 'historico', 'operacao']);
+    const idxDirection = findCol(['entrada/saida', 'direcao', 'credito/debito']);
 
-    const positions = [];
+    const positionMap = new Map();
     const dividends = [];
     let ignoredCount = 0;
 
-    for (let i = 1; i < rawLines.length; i++) {
+    for (let i = headerIdx + 1; i < rawLines.length; i++) {
       const cols = splitCsvLine(rawLines[i], delimiter);
       const rawAssetField = idxTicker >= 0 ? cols[idxTicker] : cols[0];
       if (!rawAssetField) {
@@ -900,7 +914,7 @@ export default function App() {
         ? tickerMatch[1]
         : String(rawAssetField).split('-')[0].trim().toUpperCase();
 
-      if (!ticker || ticker.length < 4) {
+      if (!ticker || ticker.length < 4 || ticker === 'PRODUTO' || ticker === 'ATIVO') {
         ignoredCount++;
         continue;
       }
@@ -909,17 +923,32 @@ export default function App() {
       const unitPrice = idxPrice >= 0 ? parseBrNumber(cols[idxPrice]) : 0;
       const totalValue = idxTotal >= 0 ? parseBrNumber(cols[idxTotal]) : 0;
       const eventText = idxEvent >= 0 ? String(cols[idxEvent] || '') : '';
+      const dirText = idxDirection >= 0 ? String(cols[idxDirection] || '') : '';
       const dateIso = idxDate >= 0 ? parseBrDateToIso(cols[idxDate]) : '2026-12-15';
 
       const lowerEvent = eventText.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const lowerDir = dirText.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+      // Ignora movimentos de empréstimo de ações (BTC/doador/tomador) e linhas zeradas de taxa
+      if (
+        lowerEvent.includes('emprestimo') ||
+        lowerEvent.includes('doador') ||
+        lowerEvent.includes('tomador') ||
+        lowerEvent.includes('reembolso')
+      ) {
+        ignoredCount++;
+        continue;
+      }
+
       const isDividendRow =
         lowerEvent.includes('dividendo') ||
         lowerEvent.includes('jcp') ||
+        lowerEvent.includes('juros sobre capital') ||
         lowerEvent.includes('rendimento') ||
         lowerEvent.includes('provento');
 
       if (isDividendRow && totalValue > 0) {
-        const divType = lowerEvent.includes('jcp')
+        const divType = lowerEvent.includes('jcp') || lowerEvent.includes('juros sobre capital')
           ? 'JCP'
           : lowerEvent.includes('dividendo')
           ? 'Dividendo'
@@ -934,31 +963,57 @@ export default function App() {
           status: 'Recebido',
           type: divType
         });
-      } else if (qty > 0 || totalValue > 0) {
-        const resolvedQty = qty > 0 ? qty : 1;
+      } else if (qty > 0 || (unitPrice > 0 && totalValue > 0)) {
+        const isOutflow = lowerDir.includes('saida') || lowerDir.includes('debito') || lowerEvent.includes('venda');
+        const effectiveQty = qty > 0 ? (isOutflow ? -qty : qty) : 0;
         const resolvedPrice =
           unitPrice > 0
             ? unitPrice
-            : totalValue > 0 && resolvedQty > 0
-            ? Number((totalValue / resolvedQty).toFixed(4))
+            : totalValue > 0 && Math.abs(effectiveQty) > 0
+            ? Number((totalValue / Math.abs(effectiveQty)).toFixed(4))
             : 0;
 
-        positions.push({
-          ticker,
-          name: String(rawAssetField).trim(),
-          category: inferB3Category(ticker, eventText),
-          currency: 'BRL',
-          qty: resolvedQty,
-          avgPrice: resolvedPrice,
-          currentPrice: resolvedPrice,
-          dailyChangePct: 0,
-          lastDiv: 0,
-          payDay: 15
-        });
+        if (effectiveQty === 0 && resolvedPrice <= 0) {
+          ignoredCount++;
+          continue;
+        }
+
+        const prev = positionMap.get(ticker);
+        if (!prev) {
+          positionMap.set(ticker, {
+            ticker,
+            name: String(rawAssetField).trim(),
+            category: inferB3Category(ticker, eventText),
+            currency: 'BRL',
+            qty: Math.max(0, effectiveQty),
+            totalCost: Math.max(0, effectiveQty) * resolvedPrice,
+            avgPrice: resolvedPrice,
+            currentPrice: resolvedPrice,
+            dailyChangePct: 0,
+            lastDiv: 0,
+            payDay: 15
+          });
+        } else {
+          const nextQty = Math.max(0, prev.qty + effectiveQty);
+          const addedCost = effectiveQty > 0 ? effectiveQty * resolvedPrice : 0;
+          const nextTotalCost = effectiveQty > 0 ? prev.totalCost + addedCost : nextQty * prev.avgPrice;
+          const nextAvg = nextQty > 0 && nextTotalCost > 0 ? Number((nextTotalCost / nextQty).toFixed(4)) : prev.avgPrice;
+          positionMap.set(ticker, {
+            ...prev,
+            qty: nextQty,
+            totalCost: nextTotalCost,
+            avgPrice: nextAvg > 0 ? nextAvg : resolvedPrice,
+            currentPrice: resolvedPrice > 0 ? resolvedPrice : prev.currentPrice
+          });
+        }
       } else {
         ignoredCount++;
       }
     }
+
+    const positions = Array.from(positionMap.values())
+      .filter((p) => p.qty > 0 || p.avgPrice > 0)
+      .map(({ totalCost, ...rest }) => rest);
 
     return { positions, dividends, ignoredCount };
   };
@@ -1084,10 +1139,19 @@ export default function App() {
           if (!t) return;
           const existing = mapByTicker.get(t);
           if (existing) {
+            const combinedQty = (Number(existing.qty) || 0) + (Number(pos.qty) || 0);
+            const oldCost = (Number(existing.qty) || 0) * (Number(existing.avgPrice) || 0);
+            const newCost = (Number(pos.qty) || 0) * (Number(pos.avgPrice) || 0);
+            const weightedAvg =
+              combinedQty > 0 && oldCost + newCost > 0
+                ? Number(((oldCost + newCost) / combinedQty).toFixed(4))
+                : pos.avgPrice > 0
+                ? pos.avgPrice
+                : existing.avgPrice;
             mapByTicker.set(t, {
               ...existing,
-              qty: pos.qty > 0 ? pos.qty : existing.qty,
-              avgPrice: pos.avgPrice > 0 ? pos.avgPrice : existing.avgPrice,
+              qty: combinedQty > 0 ? combinedQty : existing.qty,
+              avgPrice: weightedAvg,
               currentPrice:
                 existing.currentPrice > 0
                   ? existing.currentPrice
