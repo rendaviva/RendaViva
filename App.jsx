@@ -1819,30 +1819,38 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const persistPortfolioToCloud = async (nextAssets, nextDividends = dividends) => {
+    localStorage.setItem('rendaviva_assets', JSON.stringify(nextAssets));
+    localStorage.setItem('rendaviva_dividends', JSON.stringify(nextDividends));
+    if (!currentUser || !isSupabaseConfigured || !supabase) return;
+    try {
+      setCloudSyncStatus('syncing');
+      await supabase.from('user_portfolios').upsert(
+        {
+          user_id: currentUser.id,
+          assets: nextAssets,
+          dividends: nextDividends,
+          income_goal: incomeGoal,
+          patrimony_goal: patrimonyGoal,
+          goal_monthly_aporte: goalMonthlyAporte,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'user_id' }
+      );
+      setCloudSyncStatus('saved');
+    } catch {
+      setCloudSyncStatus('idle');
+    }
+  };
+
   // Salva alterações da carteira automaticamente no Supabase para clientes logados
   useEffect(() => {
     if (!currentUser || !isSupabaseConfigured || !supabase) return;
-    const timer = setTimeout(async () => {
-      try {
-        setCloudSyncStatus('syncing');
-        await supabase.from('user_portfolios').upsert(
-          {
-            user_id: currentUser.id,
-            assets,
-            dividends,
-            income_goal: incomeGoal,
-            patrimony_goal: patrimonyGoal,
-            goal_monthly_aporte: goalMonthlyAporte,
-            updated_at: new Date().toISOString()
-          },
-          { onConflict: 'user_id' }
-        );
-        setCloudSyncStatus('saved');
-      } catch {
-        setCloudSyncStatus('idle');
-      }
-    }, 1500);
+    const timer = setTimeout(() => {
+      persistPortfolioToCloud(assets, dividends);
+    }, 500);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, assets, dividends, incomeGoal, patrimonyGoal, goalMonthlyAporte]);
 
   // Polling automático de aprovação do Pix Mercado Pago quando o QR Code está aberto
@@ -3096,8 +3104,10 @@ export default function App() {
     return parseFloat(str.replace(',', '.'));
   };
 
-  const handleAddAsset = (e) => {
-    e.preventDefault();
+  const tickerInputRef = useRef(null);
+  const [modalAddedToast, setModalAddedToast] = useState('');
+
+  const submitNewAsset = (keepOpen = false) => {
     const cleanTicker = String(newAsset.ticker || '').toUpperCase().trim();
     const parsedQty = parseFlexibleDecimal(newAsset.qty);
     const parsedAvg = parseFlexibleDecimal(newAsset.avgPrice);
@@ -3106,13 +3116,20 @@ export default function App() {
     const parsedLastDiv = parseFlexibleDecimal(newAsset.lastDiv);
 
     if (!cleanTicker || !Number.isFinite(parsedQty) || parsedQty <= 0 || !Number.isFinite(parsedAvg) || parsedAvg <= 0) {
-      setSyncMessage('Preencha Ticker, Quantidade e Preço Médio/Valor Aplicado válidos para salvar o ativo.');
-      setTimeout(() => setSyncMessage(''), 4000);
+      setModalAddedToast('Preencha Ticker, Quantidade e Preço Médio válidos.');
+      setTimeout(() => setModalAddedToast(''), 3500);
+      return;
+    }
+
+    if (!isPro && assets.length >= 6) {
+      setShowAddAssetModal(false);
+      setSyncMessage('Você atingiu o limite de 6 ativos do plano Gratuito. Assine o Pro para cadastrar ativos ilimitados!');
+      setShowPlanModal(true);
       return;
     }
 
     const created = {
-      id: Date.now() + Math.floor(Math.random() * 1000),
+      id: Date.now() + Math.floor(Math.random() * 10000),
       ticker: cleanTicker,
       name: String(newAsset.name || '').trim() || cleanTicker,
       category: newAsset.category,
@@ -3125,10 +3142,13 @@ export default function App() {
       payDay: newAsset.payDay === '' || newAsset.payDay === null || newAsset.payDay === undefined ? '' : Number(newAsset.payDay)
     };
 
+    const nextAssets = [...assets, created];
     setPortfolioCleared(false);
     localStorage.setItem('rendaviva_portfolio_cleared', 'false');
-    setAssets((prev) => [...prev, created]);
+    setAssets(nextAssets);
+    persistPortfolioToCloud(nextAssets, dividends);
     setCategoryFilter('Todos');
+
     setNewAsset((prev) => ({
       ticker: '',
       name: '',
@@ -3141,9 +3161,24 @@ export default function App() {
       lastDiv: '',
       payDay: ''
     }));
-    setShowAddAssetModal(false);
-    setSyncMessage(`Ativo ${created.ticker} (${created.category}) adicionado à carteira!`);
-    setTimeout(() => setSyncMessage(''), 3500);
+
+    if (keepOpen) {
+      setModalAddedToast(`✓ ${created.ticker} (${created.category}) salvo! Pode lançar o próximo.`);
+      setTimeout(() => setModalAddedToast(''), 3000);
+      setTimeout(() => {
+        if (tickerInputRef.current) tickerInputRef.current.focus();
+      }, 60);
+    } else {
+      setModalAddedToast('');
+      setShowAddAssetModal(false);
+      setSyncMessage(`Ativo ${created.ticker} (${created.category}) adicionado à carteira!`);
+      setTimeout(() => setSyncMessage(''), 3500);
+    }
+  };
+
+  const handleAddAsset = (e) => {
+    e.preventDefault();
+    submitNewAsset(false);
   };
 
   const handleConfirmAporte = (e) => {
@@ -6796,11 +6831,12 @@ export default function App() {
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Ticker / Sigla *</label>
                   <input
+                    ref={tickerInputRef}
                     required
                     placeholder={isFixedSelectedInModal ? 'Ex: CDB INTER' : 'Ex: BBAS3 / XPML11 / AAPL'}
                     value={newAsset.ticker}
                     onChange={(e) => setNewAsset({ ...newAsset, ticker: e.target.value })}
-                    onBlur={async () => {
+                    onBlur={() => {
                       const clean = String(newAsset.ticker || '').trim().toUpperCase();
                       if (!clean || isFixedSelectedInModal) return;
                       if (STOCK_CATALOG_BR[clean]) {
@@ -6810,33 +6846,6 @@ export default function App() {
                           currentPrice: prev.currentPrice || String(STOCK_CATALOG_BR[clean].price),
                           avgPrice: prev.avgPrice || String(STOCK_CATALOG_BR[clean].price)
                         }));
-                      }
-                      const liveQuote = await fetchUniversalAssetQuote({
-                        ticker: clean,
-                        category: newAsset.category,
-                        currency: newAsset.currency,
-                        name: newAsset.name,
-                        lastDiv: Number(newAsset.lastDiv || 0),
-                        dailyChangePct: Number(newAsset.dailyChangePct || 0)
-                      });
-                      if (liveQuote && liveQuote.price > 0) {
-                        setNewAsset((prev) => {
-                          if (String(prev.ticker || '').trim().toUpperCase() !== clean) return prev;
-                          return {
-                            ...prev,
-                            name: prev.name || liveQuote.name || prev.name,
-                            currentPrice: prev.currentPrice || String(liveQuote.price),
-                            avgPrice: prev.avgPrice || String(liveQuote.price),
-                            dailyChangePct:
-                              prev.dailyChangePct && prev.dailyChangePct !== '0'
-                                ? prev.dailyChangePct
-                                : String(liveQuote.changePct ?? prev.dailyChangePct),
-                            lastDiv:
-                              !prev.lastDiv && liveQuote.lastDiv > 0
-                                ? String(liveQuote.lastDiv)
-                                : prev.lastDiv
-                          };
-                        });
                       }
                     }}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
@@ -6949,13 +6958,29 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              {modalAddedToast && (
+                <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs px-3 py-2 rounded-xl font-medium">
+                  {modalAddedToast}
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddAssetModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+                  onClick={() => {
+                    setModalAddedToast('');
+                    setShowAddAssetModal(false);
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
                 >
-                  Cancelar
+                  Fechar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => submitNewAsset(true)}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-[#FF6B00]/50 text-xs font-semibold text-[#FF6B00] cursor-pointer"
+                >
+                  Salvar e + Outro
                 </button>
                 <button
                   type="submit"
