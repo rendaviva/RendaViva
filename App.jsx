@@ -66,11 +66,23 @@ const ASSET_CATEGORIES = [
   'Tesouro Direto',
   'CDB',
   'LCI / LCA',
+  'Fundos de Investimento',
+  'Previdência Privada',
+  'Poupança',
   'Time Deposit',
   'Bonds'
 ];
 
-const FIXED_INCOME_CATEGORIES = ['Tesouro Direto', 'CDB', 'LCI / LCA', 'Time Deposit', 'Bonds'];
+const FIXED_INCOME_CATEGORIES = [
+  'Tesouro Direto',
+  'CDB',
+  'LCI / LCA',
+  'Fundos de Investimento',
+  'Previdência Privada',
+  'Poupança',
+  'Time Deposit',
+  'Bonds'
+];
 
 const CATEGORY_COLORS = {
   'FIIs': { bg: 'bg-[#FF6B00]', hex: '#FF6B00' },
@@ -85,6 +97,9 @@ const CATEGORY_COLORS = {
   'CDB': { bg: 'bg-indigo-400', hex: '#818CF8' },
   'FiAgro': { bg: 'bg-green-400', hex: '#4ADE80' },
   'LCI / LCA': { bg: 'bg-lime-400', hex: '#A3E635' },
+  'Fundos de Investimento': { bg: 'bg-yellow-400', hex: '#FACC15' },
+  'Previdência Privada': { bg: 'bg-pink-400', hex: '#F472B6' },
+  'Poupança': { bg: 'bg-lime-500', hex: '#84CC16' },
   'Time Deposit': { bg: 'bg-rose-400', hex: '#FB7185' },
   'Bonds': { bg: 'bg-cyan-400', hex: '#22D3EE' }
 };
@@ -693,6 +708,7 @@ export default function App() {
   const [authPhone, setAuthPhone] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [cloudSyncStatus, setCloudSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'saved'
@@ -3434,7 +3450,12 @@ export default function App() {
         return 'Grupo 08 - Código 01/02 (Criptoativos)';
       case 'Tesouro Direto':
       case 'CDB':
-        return 'Grupo 04 - Código 02 (Títulos Públicos e Privados)';
+      case 'Fundos de Investimento':
+        return 'Grupo 04 - Código 02 (Títulos Públicos, Privados e Fundos)';
+      case 'Previdência Privada':
+        return 'Grupo 04 - Código 06 (VGBL / Previdência Complementar)';
+      case 'Poupança':
+        return 'Grupo 04 - Código 01 (Caderneta de Poupança)';
       case 'LCI / LCA':
         return 'Grupo 04 - Código 03 (LCI / LCA Isentos)';
       case 'Time Deposit':
@@ -3575,15 +3596,26 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Senha *</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Mínimo 6 caracteres"
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showAuthPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      placeholder="Mínimo 6 caracteres"
+                      value={authPassword}
+                      onChange={(e) => setAuthPassword(e.target.value)}
+                      className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAuthPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      title={showAuthPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                      aria-label={showAuthPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    >
+                      {showAuthPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 {authError && (
@@ -3778,24 +3810,23 @@ export default function App() {
 
             {/* Cotações em 2 linhas: Linha 1 (USD + IBOV) e Linha 2 (BTC + S&P 500) */}
             {showMarketIndicators && (
-              <div className="flex flex-col gap-1.5 w-full sm:w-auto min-w-0">
+              <div className="flex flex-col gap-1.5">
                 {/* Linha 1: USD + IBOV lado a lado */}
-                <div className="grid grid-cols-2 gap-1.5 w-full min-w-0">
+                <div className="flex items-center gap-1.5 flex-nowrap">
                   <button
-                    type="button"
                     onClick={() => fetchMarketHeaderIndicators(false)}
-                    className="flex items-center justify-between gap-1 bg-[#161920] hover:bg-zinc-900 px-2 sm:px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer min-w-0 overflow-hidden"
+                    className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
                     title="Cotação automática USD/BRL (clique para atualizar)"
                   >
-                    <div className="flex items-center gap-1 min-w-0">
+                    <div className="flex items-center gap-1">
                       <DollarSign className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
-                      <span className="text-[10px] sm:text-[11px] text-zinc-400 shrink-0">USD:</span>
-                      <span className="text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
+                      <span className="text-[11px] text-zinc-400">USD:</span>
+                      <span className="text-xs font-bold text-white tabular-nums">
                         R$ {usdRate.toFixed(2).replace('.', ',')}
                       </span>
                     </div>
                     <span
-                      className={`text-[10px] font-semibold tabular-nums shrink-0 ${
+                      className={`text-[10px] font-semibold tabular-nums ${
                         usdChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     >
@@ -3805,20 +3836,19 @@ export default function App() {
                   </button>
 
                   <button
-                    type="button"
                     onClick={() => fetchMarketHeaderIndicators(false)}
-                    className="flex items-center justify-between gap-1 bg-[#161920] hover:bg-zinc-900 px-2 sm:px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer min-w-0 overflow-hidden"
+                    className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
                     title="Ibovespa (clique para atualizar cotações agora)"
                   >
-                    <div className="flex items-center gap-1 min-w-0">
+                    <div className="flex items-center gap-1">
                       <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      <span className="text-[10px] sm:text-[11px] text-zinc-400 shrink-0">IBOV:</span>
-                      <span className="text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
+                      <span className="text-[11px] text-zinc-400">IBOV:</span>
+                      <span className="text-xs font-bold text-white tabular-nums">
                         {ibovPoints.toLocaleString('pt-BR')}
                       </span>
                     </div>
                     <span
-                      className={`text-[10px] font-semibold tabular-nums shrink-0 ${
+                      className={`text-[10px] font-semibold tabular-nums ${
                         ibovChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     >
@@ -3829,14 +3859,13 @@ export default function App() {
                 </div>
 
                 {/* Linha 2: BTC + S&P 500 lado a lado */}
-                <div className="grid grid-cols-2 gap-1.5 w-full min-w-0">
+                <div className="flex items-center gap-1.5 flex-nowrap">
                   <button
-                    type="button"
                     onClick={() => fetchMarketHeaderIndicators(false)}
-                    className="flex items-center justify-between gap-1 bg-[#161920] hover:bg-zinc-900 px-2 sm:px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer min-w-0 overflow-hidden"
+                    className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
                     title={btcLiveConnected ? 'Bitcoin ao vivo (stream tick-a-tick ativo)' : 'Bitcoin em tempo real (clique para atualizar)'}
                   >
-                    <div className="flex items-center gap-1 min-w-0">
+                    <div className="flex items-center gap-1">
                       <span className="relative flex h-2 w-2 shrink-0">
                         {btcLiveConnected && (
                           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
@@ -3844,13 +3873,13 @@ export default function App() {
                         <span className={`relative inline-flex rounded-full h-2 w-2 ${btcLiveConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}></span>
                       </span>
                       <Bitcoin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span className="text-[10px] sm:text-[11px] text-zinc-400 shrink-0">BTC:</span>
-                      <span className="text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
+                      <span className="text-[11px] text-zinc-400">BTC:</span>
+                      <span className="text-xs font-bold text-white tabular-nums">
                         ${btcPriceUSD.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                     <span
-                      className={`text-[10px] font-semibold tabular-nums shrink-0 ${
+                      className={`text-[10px] font-semibold tabular-nums ${
                         btcChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     >
@@ -3860,20 +3889,19 @@ export default function App() {
                   </button>
 
                   <button
-                    type="button"
                     onClick={() => fetchMarketHeaderIndicators(false)}
-                    className="flex items-center justify-between gap-1 bg-[#161920] hover:bg-zinc-900 px-2 sm:px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer min-w-0 overflow-hidden"
+                    className="flex-1 flex items-center justify-between gap-1.5 bg-[#161920] hover:bg-zinc-900 px-2.5 py-1.5 rounded-xl border border-zinc-800 transition-colors cursor-pointer whitespace-nowrap"
                     title="S&P 500 em tempo real (atualiza automaticamente a cada 10s ou ao clicar)"
                   >
-                    <div className="flex items-center gap-1 min-w-0">
+                    <div className="flex items-center gap-1">
                       <TrendingUp className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span className="text-[10px] sm:text-[11px] text-zinc-400 shrink-0">S&amp;P:</span>
-                      <span className="text-[11px] sm:text-xs font-bold text-white tabular-nums truncate">
+                      <span className="text-[11px] text-zinc-400">S&P 500:</span>
+                      <span className="text-xs font-bold text-white tabular-nums">
                         {sp500Points.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                     <span
-                      className={`text-[10px] font-semibold tabular-nums shrink-0 ${
+                      className={`text-[10px] font-semibold tabular-nums ${
                         sp500ChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     >
@@ -4157,23 +4185,48 @@ export default function App() {
                             .map(([cat, val]) => {
                               const pct = metrics.totalMarketBRL > 0 ? (val / metrics.totalMarketBRL) * 100 : 0;
                               const barClass = CATEGORY_COLORS[cat]?.bg || 'bg-[#FF6B00]';
+                              const catAssets = assets.filter((a) => a.category === cat);
+                              const catInvestedBRL = catAssets.reduce(
+                                (sum, item) =>
+                                  sum +
+                                  (Number(item.qty) || 0) *
+                                    (Number(item.avgPrice) || 0) *
+                                    (item.currency === 'USD' ? usdRate : 1),
+                                0
+                              );
+                              const catVarPct =
+                                catInvestedBRL > 0 ? ((val - catInvestedBRL) / catInvestedBRL) * 100 : 0;
+
                               return (
-                                <div key={cat} className="bg-zinc-900/50 border border-zinc-800/70 rounded-xl p-3">
-                                  <div className="flex justify-between text-xs mb-1.5">
+                                <div key={cat} className="bg-zinc-900/50 border border-zinc-800/70 rounded-xl p-3.5">
+                                  <div className="flex items-center justify-between text-xs mb-1.5">
                                     <span className="font-semibold text-zinc-200 flex items-center gap-1.5">
                                       <span className={`w-2.5 h-2.5 rounded-full ${barClass}`} />
                                       {cat}
                                     </span>
-                                    <span className="font-bold text-white">{pct.toFixed(1)}%</span>
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                          catVarPct >= 0
+                                            ? 'bg-emerald-500/15 text-emerald-400'
+                                            : 'bg-rose-500/15 text-rose-400'
+                                        }`}
+                                      >
+                                        {catVarPct >= 0 ? '+' : ''}
+                                        {catVarPct.toFixed(1)}%
+                                      </span>
+                                      <span className="font-bold text-white">{pct.toFixed(1)}%</span>
+                                    </div>
                                   </div>
-                                  <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1">
+                                  <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1.5">
                                     <div
                                       style={{ width: `${pct}%` }}
                                       className={`h-full rounded-full ${barClass}`}
                                     />
                                   </div>
-                                  <div className="text-[11px] text-zinc-400 text-right">
-                                    {formatBRL(val)}
+                                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                                    <span>{catAssets.length} ativo(s)</span>
+                                    <span className="font-semibold text-zinc-200">{formatBRL(val)}</span>
                                   </div>
                                 </div>
                               );
@@ -6999,15 +7052,26 @@ export default function App() {
 
               <div>
                 <label className="block text-xs text-zinc-400 mb-1">Senha</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  placeholder="Mínimo 6 caracteres"
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                />
+                <div className="relative">
+                  <input
+                    type={showAuthPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    placeholder="Mínimo 6 caracteres"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAuthPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                    title={showAuthPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-label={showAuthPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  >
+                    {showAuthPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               {authError && (
