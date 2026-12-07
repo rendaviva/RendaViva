@@ -4857,13 +4857,22 @@ export default function App() {
                 <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} />
               </div>
 
-              <div className="h-56 flex items-end justify-between gap-1 sm:gap-2 pt-6 pb-2 px-1 border-b border-zinc-800">
+              <div className="relative h-56 flex items-end justify-between gap-1 sm:gap-2 pt-8 pb-2 px-1 border-b border-zinc-800">
+                {filteredDividendsHistory.every((m) => m.recebido === 0 && m.provisionado === 0) && (
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-4 text-center">
+                    <span className="text-xs text-zinc-500 bg-zinc-900/80 border border-zinc-800/80 px-3.5 py-2 rounded-xl">
+                      Sem proventos registados neste período. Use &quot;Gerar Proventos do Mês&quot; abaixo.
+                    </span>
+                  </div>
+                )}
                 {filteredDividendsHistory.map((item, idx) => {
-                  const recH = (item.recebido / maxChartVal) * 165;
-                  const provH = (item.provisionado / maxChartVal) * 165;
+                  const recH = (item.recebido / maxChartVal) * 155;
+                  const provH = (item.provisionado / maxChartVal) * 155;
                   const total = item.recebido + item.provisionado;
                   const isAll = filteredDividendsHistory.length > 12;
-                  const showLabel = !isAll || idx % 3 === 0 || idx === filteredDividendsHistory.length - 1;
+                  const isLast = idx === filteredDividendsHistory.length - 1;
+                  const nearEnd = idx >= filteredDividendsHistory.length - 3 && !isLast;
+                  const showLabel = !isAll || (idx % 3 === 0 && !nearEnd) || isLast;
                   const isSelected = selectedDividendMonth === item.month;
                   const totalBars = filteredDividendsHistory.length;
                   const tooltipAlignClass =
@@ -4883,7 +4892,7 @@ export default function App() {
                       <div
                         className={`${
                           isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                        } ${tooltipAlignClass} transition-opacity absolute -top-10 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-20 pointer-events-none`}
+                        } ${tooltipAlignClass} transition-opacity absolute -top-9 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-20 pointer-events-none`}
                       >
                         <span className="text-zinc-400 mr-1">{item.month}:</span>
                         <strong className="text-white">{formatBRL(total)}</strong>
@@ -4896,8 +4905,8 @@ export default function App() {
                           <div style={{ height: `${recH}px` }} className="w-full bg-emerald-500" />
                         )}
                       </div>
-                      <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap">
-                        {showLabel ? (isAll ? item.month : item.shortLabel) : ''}
+                      <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap tracking-tight">
+                        {showLabel ? (isAll ? item.month.replace('/2026', '/26') : item.shortLabel) : ''}
                       </span>
                     </div>
                   );
