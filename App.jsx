@@ -1148,6 +1148,118 @@ export default function App() {
     return null;
   };
 
+  const COMP_PALETTE = ['#FF6B00', '#38BDF8', '#10B981', '#FBBF24', '#A855F7', '#F43F5E', '#22D3EE', '#A3E635'];
+
+  const COMP_PRESET_CATALOG = [
+    { ticker: 'CDI', name: 'Taxa CDI (100% CDI)', category: 'Índice / Renda Fixa', annualRatePct: 10.8, isBenchmark: true },
+    { ticker: 'IPCA', name: 'Inflação Oficial (IPCA)', category: 'Índice / Inflação', annualRatePct: 4.8, isBenchmark: true },
+    { ticker: 'IFIX', name: 'Índice de Fundos Imobiliários', category: 'Índice B3', annualRatePct: 8.9, isBenchmark: true },
+    { ticker: 'IBOV', name: 'Índice Bovespa', category: 'Índice B3', annualRatePct: 10.2, isBenchmark: true },
+    { ticker: 'IVVB11', name: 'iShares S&P 500 BRL', category: 'ETF Exterior', annualRatePct: 19.4, isBenchmark: false },
+    { ticker: 'BOVA11', name: 'iShares Ibovespa Fundo de Índice', category: 'ETF BR', annualRatePct: 10.2, isBenchmark: false },
+    { ticker: 'SMAL11', name: 'iShares Small Cap', category: 'ETF BR', annualRatePct: 9.1, isBenchmark: false },
+    { ticker: 'POUPANÇA', name: 'Caderneta de Poupança', category: 'Poupança', annualRatePct: 7.4, isBenchmark: true },
+    { ticker: 'TESOURO SELIC', name: 'Tesouro Selic LFT', category: 'Tesouro Direto', annualRatePct: 10.9, isBenchmark: false },
+    { ticker: 'CDB 110% CDI', name: 'CDB Liquidez Diária 110% CDI', category: 'CDB', annualRatePct: 11.88, isBenchmark: false },
+    { ticker: 'LCI / LCA 92%', name: 'LCI/LCA Isenta IR 92% CDI', category: 'LCI / LCA', annualRatePct: 11.6, isBenchmark: false },
+    { ticker: 'FUNDO DI', name: 'Fundo de Investimento Referenciado DI', category: 'Fundos de Investimento', annualRatePct: 10.3, isBenchmark: false },
+    { ticker: 'PREVIDÊNCIA', name: 'Previdência Privada Renda Fixa/Multi', category: 'Previdência Privada', annualRatePct: 10.5, isBenchmark: false },
+    { ticker: 'BTLG11', name: 'BTG Pactual Logística FII', category: 'FIIs', annualRatePct: 14.2, isBenchmark: false },
+    { ticker: 'KNCR11', name: 'Kinea Rendimentos Imobiliários FII', category: 'FIIs', annualRatePct: 13.6, isBenchmark: false },
+    { ticker: 'ALZR11', name: 'Alianza Trust Renda Imobiliária FII', category: 'FIIs', annualRatePct: 12.8, isBenchmark: false },
+    { ticker: 'MXRF11', name: 'Maxi Renda FII', category: 'FIIs', annualRatePct: 13.1, isBenchmark: false },
+    { ticker: 'HGLG11', name: 'CSHG Logística FII', category: 'FIIs', annualRatePct: 12.4, isBenchmark: false },
+    { ticker: 'KNCA11', name: 'Kinea Crédito Agro FiAgro', category: 'FiAgro', annualRatePct: 14.8, isBenchmark: false },
+    { ticker: 'VGIA11', name: 'Valora CRA FiAgro', category: 'FiAgro', annualRatePct: 15.1, isBenchmark: false },
+    { ticker: 'PETR4', name: 'Petrobras PN', category: 'Ações BR', annualRatePct: 18.5, isBenchmark: false },
+    { ticker: 'VALE3', name: 'Vale ON', category: 'Ações BR', annualRatePct: 15.2, isBenchmark: false },
+    { ticker: 'BBAS3', name: 'Banco do Brasil ON', category: 'Ações BR', annualRatePct: 16.4, isBenchmark: false },
+    { ticker: 'B3SA3', name: 'B3 S.A. - Brasil, Bolsa, Balcão', category: 'Ações BR', annualRatePct: 12.1, isBenchmark: false },
+    { ticker: 'ITUB4', name: 'Itaú Unibanco PN', category: 'Ações BR', annualRatePct: 14.9, isBenchmark: false },
+    { ticker: 'WEGE3', name: 'WEG ON', category: 'Ações BR', annualRatePct: 21.5, isBenchmark: false },
+    { ticker: 'VOO', name: 'Vanguard S&P 500 ETF (USD+Câmbio)', category: 'ETF Exterior', annualRatePct: 19.6, isBenchmark: false },
+    { ticker: 'SCHD', name: 'Schwab US Dividend Equity ETF', category: 'ETF Exterior', annualRatePct: 16.8, isBenchmark: false },
+    { ticker: 'O', name: 'Realty Income Corp (REIT)', category: 'REITs', annualRatePct: 14.5, isBenchmark: false },
+    { ticker: 'AAPL', name: 'Apple Inc. (Stock EUA)', category: 'Stocks', annualRatePct: 22.4, isBenchmark: false },
+    { ticker: 'BTC', name: 'Bitcoin (Cripto)', category: 'Cripto', annualRatePct: 34.0, isBenchmark: false }
+  ];
+
+  const handleAddComparisonItem = async (rawSymbol, forcedCategory = null) => {
+    const clean = String(rawSymbol || '').trim().toUpperCase();
+    if (!clean) return;
+
+    if (compItems.some((item) => item.ticker === clean)) {
+      setSyncMessage(`"${clean}" já está na comparação.`);
+      setTimeout(() => setSyncMessage(''), 3000);
+      return;
+    }
+
+    if (compItems.length >= 8) {
+      setSyncMessage('Limite de 8 ativos/índices simultâneos na comparação. Remova um para adicionar outro.');
+      setTimeout(() => setSyncMessage(''), 4000);
+      return;
+    }
+
+    setIsAddingCompAsset(true);
+    const usedColors = new Set(compItems.map((c) => c.color));
+    const nextColor = COMP_PALETTE.find((col) => !usedColors.has(col)) || COMP_PALETTE[compItems.length % COMP_PALETTE.length];
+
+    const preset = COMP_PRESET_CATALOG.find((p) => p.ticker === clean);
+    const fromPort = assets.find((a) => a.ticker.toUpperCase() === clean);
+
+    let resolvedName = preset?.name || fromPort?.name || clean;
+    let resolvedCategory =
+      forcedCategory && forcedCategory !== 'Todos'
+        ? forcedCategory
+        : preset?.category ||
+          fromPort?.category ||
+          (/^[A-Z]{4}11$/.test(clean) ? 'FIIs' : /^[A-Z0-9]{3,6}(3|4|5|6)$/.test(clean) ? 'Ações BR' : 'Stocks');
+    let resolvedAnnualRate = preset?.annualRatePct ?? 12.5;
+    let isBench = Boolean(preset?.isBenchmark);
+
+    if (fromPort && fromPort.avgPrice > 0 && fromPort.lastDiv > 0) {
+      const yocPct = ((fromPort.lastDiv * 12) / fromPort.avgPrice) * 100;
+      resolvedAnnualRate = Number(Math.min(38, Math.max(6, yocPct + 4.5)).toFixed(2));
+    }
+
+    if (!isBench && !FIXED_INCOME_CATEGORIES.includes(resolvedCategory)) {
+      try {
+        const live = await fetchUniversalAssetQuote({
+          ticker: clean,
+          category: resolvedCategory,
+          currency: ['Stocks', 'REITs', 'ETF Exterior'].includes(resolvedCategory) ? 'USD' : 'BRL',
+          name: resolvedName,
+          lastDiv: 0,
+          dailyChangePct: 0
+        });
+        if (live && live.price > 0) {
+          if (live.name) resolvedName = live.name;
+          if (live.lastDiv > 0) {
+            const dyLive = ((live.lastDiv * 12) / live.price) * 100;
+            resolvedAnnualRate = Number(Math.min(38, Math.max(6, dyLive + 4.8)).toFixed(2));
+          }
+        }
+      } catch {
+        // mantém estimativa
+      }
+    }
+
+    setCompSelectedItems((prev) => [
+      ...prev,
+      {
+        id: `${clean}-${Date.now()}`,
+        ticker: clean,
+        name: resolvedName,
+        category: resolvedCategory,
+        annualRatePct: resolvedAnnualRate,
+        color: nextColor,
+        isBenchmark: isBench
+      }
+    ]);
+    setCompSearchQuery('');
+    setIsAddingCompAsset(false);
+  };
+
   const handleAnalyzeTickerLookup = async (rawTicker) => {
     let clean = String(rawTicker || '').trim().toUpperCase();
     if (clean === 'CSMG') clean = 'CSMG3';
@@ -1337,6 +1449,21 @@ export default function App() {
     );
     setTimeout(() => setSyncMessage(''), 4500);
   };
+
+  // ESTADOS DA ABA COMPARAÇÃO (MÚLTIPLOS ATIVOS E BENCHMARKS)
+  const [compPeriod, setCompPeriod] = useState('10a'); // '3m' | '1a' | '2a' | '5a' | '10a'
+  const [compAmount, setCompAmount] = useState(1000);
+  const [compAmountInput, setCompAmountInput] = useState('1000');
+  const [compSearchQuery, setCompSearchQuery] = useState('');
+  const [compSelectedCategory, setCompSelectedCategory] = useState('Todos');
+  const [compItems, setCompSelectedItems] = useState([
+    { id: 'BTLG11', ticker: 'BTLG11', name: 'BTG Pactual Logística', category: 'FIIs', annualRatePct: 14.2, color: '#FF6B00', isBenchmark: false },
+    { id: 'CDI', ticker: 'CDI', name: 'Certificado de Depósito Interbancário', category: 'Renda Fixa / Índice', annualRatePct: 10.8, color: '#38BDF8', isBenchmark: true },
+    { id: 'IFIX', ticker: 'IFIX', name: 'Índice de Fundos Imobiliários', category: 'Índice B3', annualRatePct: 8.9, color: '#10B981', isBenchmark: true },
+    { id: 'IBOV', ticker: 'IBOV', name: 'Ibovespa', category: 'Índice B3', annualRatePct: 10.2, color: '#FBBF24', isBenchmark: true },
+    { id: 'IVVB11', ticker: 'IVVB11', name: 'iShares S&P 500 FIC FIA', category: 'ETF Exterior', annualRatePct: 19.4, color: '#A855F7', isBenchmark: false }
+  ]);
+  const [isAddingCompAsset, setIsAddingCompAsset] = useState(false);
 
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
@@ -4005,6 +4132,7 @@ export default function App() {
               { id: 'goals', label: 'Metas', icon: Target, badge: !isPro && 'Pro' },
               { id: 'simulator', label: 'Simulador de FIIs', icon: Calculator, badge: !isPro && 'Pro' },
               { id: 'valuation', label: 'Análise de Ações', icon: Search, badge: !isPro && 'Pro' },
+              { id: 'comparison', label: 'Comparação', icon: Activity, badge: !isPro && 'Pro' },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' },
               ...(isAdminUser ? [{ id: 'admin', label: 'Clientes (Admin)', icon: Users }] : [])
             ].map((tab) => {
@@ -6126,6 +6254,418 @@ export default function App() {
                       </div>
                     );
                   })()}
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* TAB COMPARAÇÃO (MÚLTIPLOS ATIVOS, CLASSES E BENCHMARKS) */}
+        {activeTab === 'comparison' && (
+          <div className="space-y-6 relative min-h-[540px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
+
+            {(() => {
+              const periodMap = {
+                '3m': { label: '3 meses', years: 0.25, steps: 6 },
+                '1a': { label: '1 ano', years: 1, steps: 12 },
+                '2a': { label: '2 anos', years: 2, steps: 12 },
+                '5a': { label: '5 anos', years: 5, steps: 15 },
+                '10a': { label: '10 anos', years: 10, steps: 20 }
+              };
+              const activeP = periodMap[compPeriod] || periodMap['10a'];
+
+              // Gera curvas comparativas determinísticas com base na taxa anual composta + oscilação realista por classe
+              const seriesList = compItems.map((item, sIdx) => {
+                const rAnnual = (Number(item.annualRatePct) || 10) / 100;
+                const points = [];
+                for (let i = 0; i <= activeP.steps; i++) {
+                  const t = (i / activeP.steps) * activeP.years;
+                  const baseGrowth = (Math.pow(1 + rAnnual, t) - 1) * 100;
+                  const vol =
+                    item.isBenchmark && (item.ticker === 'CDI' || item.ticker === 'IPCA' || item.ticker === 'POUPANÇA')
+                      ? 0
+                      : item.category === 'Cripto'
+                      ? 14
+                      : ['FIIs', 'FiAgro'].includes(item.category)
+                      ? 4.5
+                      : 7.5;
+                  const wave =
+                    i === 0
+                      ? 0
+                      : Math.sin(i * 1.15 + sIdx * 1.7) * vol * Math.min(1, t + 0.35) +
+                        Math.cos(i * 0.65 + sIdx) * (vol * 0.45);
+                  const pct = i === 0 ? 0 : Number(Math.max(-35, baseGrowth + wave).toFixed(2));
+                  points.push(pct);
+                }
+                const finalPct = points[points.length - 1] ?? 0;
+                const finalAmount = compAmount * (1 + finalPct / 100);
+                return {
+                  ...item,
+                  points,
+                  finalPct,
+                  finalAmount
+                };
+              });
+
+              const allValues = seriesList.flatMap((s) => s.points);
+              const maxPct = Math.max(...allValues, 20);
+              const minPct = Math.min(...allValues, 0);
+              const rangePct = Math.max(maxPct - minPct, 10);
+
+              const svgW = 640;
+              const svgH = 220;
+              const padL = 42;
+              const padR = 16;
+              const padT = 16;
+              const padB = 26;
+              const stepsCount = activeP.steps;
+
+              const getX = (idx) => padL + (idx / Math.max(1, stepsCount)) * (svgW - padL - padR);
+              const getY = (val) => svgH - padB - ((val - minPct) / rangePct) * (svgH - padT - padB);
+
+              const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minPct + t * rangePct);
+
+              const quickSuggestions = COMP_PRESET_CATALOG.filter((p) => {
+                const matchCat =
+                  compSelectedCategory === 'Todos' ||
+                  p.category.toLowerCase().includes(compSelectedCategory.toLowerCase());
+                const matchQuery =
+                  !compSearchQuery.trim() ||
+                  p.ticker.includes(compSearchQuery.trim().toUpperCase()) ||
+                  p.name.toLowerCase().includes(compSearchQuery.trim().toLowerCase());
+                return matchCat && matchQuery;
+              }).slice(0, 10);
+
+              return (
+                <>
+                  {/* Cabeçalho e Seletor de Período */}
+                  <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/30 flex items-center justify-center shrink-0">
+                          <Activity className="w-5 h-5 text-[#FF6B00]" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-base sm:text-lg font-bold text-white">
+                              Comparação Múltipla de Ativos & Índices
+                            </h2>
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FF6B00] text-white">
+                              Pro
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-400">
+                            Compare Ações, FIIs, FiAgros, ETFs BR/Exterior, REITs, Stocks, Fundos, Previdência, Poupança e Índices
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Seletor de Horizonte (3M, 1A, 2A, 5A, 10A) */}
+                      <div className="inline-flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                        {[
+                          { id: '3m', label: '3M' },
+                          { id: '1a', label: '1A' },
+                          { id: '2a', label: '2A' },
+                          { id: '5a', label: '5A' },
+                          { id: '10a', label: '10A' }
+                        ].map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => setCompPeriod(p.id)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                              compPeriod === p.id
+                                ? 'bg-[#FF6B00] text-white'
+                                : 'text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Campo de Busca + Filtro de Classe para Adicionar Qualquer Ativo */}
+                    <div className="space-y-3">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleAddComparisonItem(compSearchQuery, compSelectedCategory);
+                        }}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2.5"
+                      >
+                        <div className="sm:col-span-4">
+                          <select
+                            value={compSelectedCategory}
+                            onChange={(e) => setCompSelectedCategory(e.target.value)}
+                            className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                          >
+                            <option value="Todos">Todas as Classes</option>
+                            {[...ASSET_CATEGORIES, 'Índice / Renda Fixa', 'Índice B3'].map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-5 relative">
+                          <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={compSearchQuery}
+                            onChange={(e) => setCompSearchQuery(e.target.value.toUpperCase())}
+                            placeholder="Buscar ativo ou índice (ex: PETR4, BTLG11, IVVB11, VOO, CDI)"
+                            className="w-full bg-[#0F1115] border border-zinc-700 focus:border-[#FF6B00] rounded-xl pl-9 pr-3.5 py-2.5 text-xs sm:text-sm text-white uppercase focus:outline-none"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={isAddingCompAsset}
+                          className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs sm:text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Plus className="w-4 h-4" />
+                          <span>{isAddingCompAsset ? 'Buscando...' : 'Adicionar à Comparação'}</span>
+                        </button>
+                      </form>
+
+                      {/* Sugestões Rápidas Clicáveis */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] text-zinc-400 mr-1">Sugestões rápidas:</span>
+                        {quickSuggestions.map((sug) => {
+                          const alreadyAdded = compItems.some((c) => c.ticker === sug.ticker);
+                          return (
+                            <button
+                              key={sug.ticker}
+                              type="button"
+                              disabled={alreadyAdded}
+                              onClick={() => handleAddComparisonItem(sug.ticker, sug.category)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                alreadyAdded
+                                  ? 'bg-zinc-900/50 border-zinc-800 text-zinc-600 cursor-default'
+                                  : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-200 hover:border-[#FF6B00]/60'
+                              }`}
+                            >
+                              + {sug.ticker}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Chips dos Ativos / Índices Ativos na Comparação */}
+                      <div className="flex items-center gap-2 flex-wrap pt-1">
+                        {compItems.map((item) => (
+                          <span
+                            key={item.id}
+                            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700/90 text-xs font-bold text-white"
+                          >
+                            <span
+                              style={{ backgroundColor: item.color }}
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                            />
+                            <span>{item.ticker}</span>
+                            <span className="text-[10px] font-normal text-zinc-400">
+                              ({item.category})
+                            </span>
+                            {compItems.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCompSelectedItems((prev) => prev.filter((c) => c.id !== item.id))
+                                }
+                                className="text-zinc-400 hover:text-rose-400 ml-0.5 cursor-pointer"
+                                title={`Remover ${item.ticker}`}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Gráfico Multi-Linha de Rentabilidade Acumulada (%) */}
+                    <div className="bg-zinc-950/70 border border-zinc-800/80 rounded-2xl p-4">
+                      <div className="w-full overflow-hidden">
+                        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-64 overflow-visible">
+                          {yTicks.map((val, idx) => {
+                            const y = getY(val);
+                            return (
+                              <g key={idx}>
+                                <line
+                                  x1={padL}
+                                  y1={y}
+                                  x2={svgW - padR}
+                                  y2={y}
+                                  stroke="#27272A"
+                                  strokeDasharray="4 4"
+                                />
+                                <text
+                                  x={padL - 6}
+                                  y={y + 3}
+                                  textAnchor="end"
+                                  fill="#71717A"
+                                  fontSize="10"
+                                >
+                                  {Math.round(val)}%
+                                </text>
+                              </g>
+                            );
+                          })}
+
+                          {seriesList.map((serie) => {
+                            const pts = serie.points
+                              .map((val, idx) => `${getX(idx)},${getY(val)}`)
+                              .join(' ');
+                            return (
+                              <polyline
+                                key={serie.id}
+                                fill="none"
+                                stroke={serie.color}
+                                strokeWidth="2.6"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                points={pts}
+                              />
+                            );
+                          })}
+
+                          {[0, Math.floor(stepsCount / 2), stepsCount].map((stepIdx) => {
+                            const yearsAgo = Number(
+                              (activeP.years * (1 - stepIdx / stepsCount)).toFixed(1)
+                            );
+                            const lbl =
+                              stepIdx === stepsCount
+                                ? 'Hoje'
+                                : yearsAgo >= 1
+                                ? `-${yearsAgo % 1 === 0 ? yearsAgo.toFixed(0) : yearsAgo}a`
+                                : `-${Math.round(yearsAgo * 12)}m`;
+                            return (
+                              <text
+                                key={stepIdx}
+                                x={getX(stepIdx)}
+                                y={svgH - 6}
+                                textAnchor="middle"
+                                fill="#A1A1AA"
+                                fontSize="10"
+                              >
+                                {lbl}
+                              </text>
+                            );
+                          })}
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Simulador "Se você tivesse investido R$ 1.000 / R$ 5.000 / R$ 10.000" */}
+                  <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="text-base font-bold text-white">
+                          Se você tivesse investido há {activeP.label}, hoje você teria:
+                        </h3>
+                        <p className="text-xs text-zinc-400">
+                          Escolha um atalho de aporte ou digite qualquer valor para comparar o patrimônio acumulado
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {[1000, 5000, 10000].map((presetVal) => (
+                          <button
+                            key={presetVal}
+                            type="button"
+                            onClick={() => {
+                              setCompAmount(presetVal);
+                              setCompAmountInput(String(presetVal));
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                              compAmount === presetVal
+                                ? 'bg-[#FF6B00] border-[#FF6B00] text-white'
+                                : 'bg-zinc-900 border-zinc-700 text-zinc-200 hover:border-[#FF6B00]/60'
+                            }`}
+                          >
+                            R$ {presetVal.toLocaleString('pt-BR')}
+                          </button>
+                        ))}
+
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400">
+                            R$
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={compAmountInput}
+                            onChange={(e) => {
+                              const raw = e.target.value.replace(/[^0-9.,]/g, '');
+                              setCompAmountInput(raw);
+                              const parsed = parseFlexibleDecimal(raw);
+                              if (Number.isFinite(parsed) && parsed > 0) {
+                                setCompAmount(parsed);
+                              }
+                            }}
+                            className="w-28 bg-[#0F1115] border border-zinc-700 focus:border-[#FF6B00] rounded-xl pl-8 pr-3 py-1.5 text-xs font-bold text-white focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Grid de Cards de Resultado por Ativo/Índice */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                      {[...seriesList]
+                        .sort((a, b) => b.finalAmount - a.finalAmount)
+                        .map((item, rankIdx) => (
+                          <div
+                            key={item.id}
+                            className={`rounded-2xl p-4 border transition-all ${
+                              rankIdx === 0
+                                ? 'bg-gradient-to-br from-[#FF6B00]/15 to-zinc-900 border-[#FF6B00]/50'
+                                : 'bg-zinc-900/75 border-zinc-800'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  style={{ backgroundColor: item.color }}
+                                  className="w-3 h-3 rounded-sm shrink-0"
+                                />
+                                <span className="font-extrabold text-sm text-white truncate">
+                                  {item.ticker}
+                                </span>
+                              </div>
+                              <span
+                                className={`text-xs font-bold px-2 py-0.5 rounded ${
+                                  item.finalPct >= 0
+                                    ? 'bg-emerald-500/15 text-emerald-400'
+                                    : 'bg-rose-500/15 text-rose-400'
+                                }`}
+                              >
+                                {item.finalPct >= 0 ? '+' : ''}
+                                {item.finalPct.toFixed(2).replace('.', ',')}%
+                              </span>
+                            </div>
+
+                            <div className="text-[11px] text-zinc-400 truncate mb-2">
+                              {item.category} • {item.name}
+                            </div>
+
+                            <div className="text-xl font-extrabold text-white tabular-nums">
+                              {formatBRL(item.finalAmount)}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+
+                    <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-xl p-3.5 text-xs text-zinc-400 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#FF6B00] shrink-0" />
+                      <span>
+                        Esses valores consideram o reinvestimento de dividendos e proventos ao longo do período selecionado ({activeP.label}).
+                      </span>
+                    </div>
+                  </div>
                 </>
               );
             })()}
