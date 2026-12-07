@@ -576,7 +576,7 @@ export default function App() {
   const GUIDED_TOUR_STEPS = [
     {
       tab: 'overview',
-      badge: 'Passo 1 de 6 • Visão Geral',
+      badge: 'Passo 1 de 7 • Visão Geral',
       title: 'Bem-vindo ao RendaViva!',
       description:
         'Aqui você acompanha seu Patrimônio Consolidado (Brasil, Exterior e Cripto), a Renda Passiva Mensal estimada, seu Yield on Cost e a evolução dos proventos.',
@@ -584,7 +584,7 @@ export default function App() {
     },
     {
       tab: 'portfolio',
-      badge: 'Passo 2 de 6 • Carteira',
+      badge: 'Passo 2 de 7 • Carteira',
       title: 'Cadastre seus Ativos e Aportes',
       description:
         'Na aba Carteira você filtra por classe (FIIs, Ações BR, ETF BR, Stocks, REITs, Cripto e Renda Fixa) e cadastra seus investimentos pelo botão "+ Novo Ativo".',
@@ -592,7 +592,7 @@ export default function App() {
     },
     {
       tab: 'dividends',
-      badge: 'Passo 3 de 6 • Proventos',
+      badge: 'Passo 3 de 7 • Proventos',
       title: 'Controle sua Agenda de Dividendos',
       description:
         'Acompanhe o histórico mensal de recebimentos e os pagamentos provisionados. Basta tocar no status de qualquer provento para marcar como "Recebido".',
@@ -600,7 +600,7 @@ export default function App() {
     },
     {
       tab: 'goals',
-      badge: 'Passo 4 de 6 • Metas',
+      badge: 'Passo 4 de 7 • Metas',
       title: 'Defina suas Metas de Liberdade Financeira',
       description:
         'Configure sua Meta de Renda Passiva mensal e sua Meta de Patrimônio alvo, acompanhando os marcos de 25%, 50%, 75% e 100%.',
@@ -608,15 +608,23 @@ export default function App() {
     },
     {
       tab: 'simulator',
-      badge: 'Passo 5 de 6 • Ferramentas Pro',
+      badge: 'Passo 5 de 7 • Ferramentas Pro',
       title: 'Simulador de FIIs & Análise de Ações',
       description:
         'Calcule o Número Mágico e o efeito bola de neve nos FIIs, e avalie ações pelo Preço Justo de Benjamin Graham e Preço Teto de Décio Bazin.',
-      tip: 'Na aba Análise de Ações, digite qualquer ticker (ex: PETR4, BBAS3, VALE3) e clique em "Atualizar & Analisar".'
+      tip: 'Na aba Análise de Ações, digite qualquer ticker (ex: PETR4, BBAS3, VALE3, B3SA3) e clique em "Atualizar & Analisar".'
+    },
+    {
+      tab: 'comparison',
+      badge: 'Passo 6 de 7 • Comparação',
+      title: 'Compare Ativos, Classes e Índices',
+      description:
+        'Na aba Comparação você coloca lado a lado Ações, FIIs, FiAgros, ETFs BR e Exterior, REITs, Stocks, Fundos, Previdência, Poupança e índices como CDI, IFIX, IBOV e IVVB11.',
+      tip: 'Simule quanto teria hoje se tivesse investido R$ 1.000, R$ 5.000 ou R$ 10.000 em períodos de 3 meses até 10 anos e toque no gráfico para inspecionar cada ponto.'
     },
     {
       tab: 'irpf',
-      badge: 'Passo 6 de 6 • IRPF & App',
+      badge: 'Passo 7 de 7 • IRPF & App',
       title: 'Imposto de Renda e App no Celular',
       description:
         'Na aba Imposto de Renda você encontra os totais separados por ficha e textos prontos de Bens e Direitos com botão de copiar com um toque.',
