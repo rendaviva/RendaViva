@@ -1464,6 +1464,7 @@ export default function App() {
     { id: 'IVVB11', ticker: 'IVVB11', name: 'iShares S&P 500 FIC FIA', category: 'ETF Exterior', annualRatePct: 19.4, color: '#A855F7', isBenchmark: false }
   ]);
   const [isAddingCompAsset, setIsAddingCompAsset] = useState(false);
+  const [compHoverStep, setCompHoverStep] = useState(null);
 
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
@@ -6313,18 +6314,20 @@ export default function App() {
               const minPct = Math.min(...allValues, 0);
               const rangePct = Math.max(maxPct - minPct, 10);
 
-              const svgW = 640;
-              const svgH = 220;
-              const padL = 42;
-              const padR = 16;
-              const padT = 16;
-              const padB = 26;
+              const svgW = 520;
+              const svgH = 280;
+              const padL = 46;
+              const padR = 22;
+              const padT = 22;
+              const padB = 34;
               const stepsCount = activeP.steps;
 
               const getX = (idx) => padL + (idx / Math.max(1, stepsCount)) * (svgW - padL - padR);
               const getY = (val) => svgH - padB - ((val - minPct) / rangePct) * (svgH - padT - padB);
 
               const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minPct + t * rangePct);
+              const activeStepIdx =
+                compHoverStep !== null && compHoverStep <= stepsCount ? compHoverStep : stepsCount;
 
               const quickSuggestions = COMP_PRESET_CATALOG.filter((p) => {
                 const matchCat =
@@ -6487,9 +6490,48 @@ export default function App() {
                     </div>
 
                     {/* Gráfico Multi-Linha de Rentabilidade Acumulada (%) */}
-                    <div className="bg-zinc-950/70 border border-zinc-800/80 rounded-2xl p-4">
+                    <div className="bg-[#0B0D11] border border-zinc-800 rounded-2xl p-3.5 sm:p-5 space-y-3">
+                      {/* Painel resumo interativo do ponto selecionado (toque no gráfico para inspecionar) */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/90 border border-zinc-800 rounded-xl px-3 py-2 text-xs">
+                        <span className="font-bold text-zinc-200">
+                          {activeStepIdx === stepsCount
+                            ? `Acumulado em ${activeP.label} (Hoje):`
+                            : `Evolução no ponto ${activeStepIdx}/${stepsCount}:`}
+                        </span>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          {seriesList.map((s) => {
+                            const valAtStep = s.points[activeStepIdx] ?? s.finalPct;
+                            return (
+                              <span key={s.id} className="inline-flex items-center gap-1 font-bold tabular-nums">
+                                <span
+                                  style={{ backgroundColor: s.color }}
+                                  className="w-2.5 h-2.5 rounded-full inline-block"
+                                />
+                                <span className="text-zinc-300">{s.ticker}:</span>
+                                <span style={{ color: s.color }}>
+                                  {valAtStep >= 0 ? '+' : ''}
+                                  {valAtStep.toFixed(1).replace('.', ',')}%
+                                </span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+
                       <div className="w-full overflow-hidden">
-                        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-64 overflow-visible">
+                        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-72 sm:h-80">
+                          {/* Linha base 0% em destaque */}
+                          {minPct <= 0 && maxPct >= 0 && (
+                            <line
+                              x1={padL}
+                              y1={getY(0)}
+                              x2={svgW - padR}
+                              y2={getY(0)}
+                              stroke="#52525B"
+                              strokeWidth="1.2"
+                            />
+                          )}
+
                           {yTicks.map((val, idx) => {
                             const y = getY(val);
                             return (
@@ -6500,14 +6542,16 @@ export default function App() {
                                   x2={svgW - padR}
                                   y2={y}
                                   stroke="#27272A"
+                                  strokeWidth="1"
                                   strokeDasharray="4 4"
                                 />
                                 <text
-                                  x={padL - 6}
-                                  y={y + 3}
+                                  x={padL - 8}
+                                  y={y + 4}
                                   textAnchor="end"
-                                  fill="#71717A"
-                                  fontSize="10"
+                                  fill="#D4D4D8"
+                                  fontSize="12"
+                                  fontWeight="600"
                                 >
                                   {Math.round(val)}%
                                 </text>
@@ -6515,19 +6559,58 @@ export default function App() {
                             );
                           })}
 
+                          {/* Linha guia vertical do ponto selecionado */}
+                          <line
+                            x1={getX(activeStepIdx)}
+                            y1={padT}
+                            x2={getX(activeStepIdx)}
+                            y2={svgH - padB}
+                            stroke="#71717A"
+                            strokeWidth="1.2"
+                            strokeDasharray="3 3"
+                          />
+
                           {seriesList.map((serie) => {
                             const pts = serie.points
                               .map((val, idx) => `${getX(idx)},${getY(val)}`)
                               .join(' ');
+                            const cy = getY(serie.points[activeStepIdx] ?? serie.finalPct);
                             return (
-                              <polyline
-                                key={serie.id}
-                                fill="none"
-                                stroke={serie.color}
-                                strokeWidth="2.6"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                points={pts}
+                              <g key={serie.id}>
+                                <polyline
+                                  fill="none"
+                                  stroke={serie.color}
+                                  strokeWidth="3.6"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  points={pts}
+                                />
+                                <circle
+                                  cx={getX(activeStepIdx)}
+                                  cy={cy}
+                                  r="5"
+                                  fill={serie.color}
+                                  stroke="#0B0D11"
+                                  strokeWidth="2"
+                                />
+                              </g>
+                            );
+                          })}
+
+                          {/* Áreas clicáveis/sensíveis ao toque ao longo do gráfico */}
+                          {Array.from({ length: stepsCount + 1 }).map((_, stepIdx) => {
+                            const sliceW = (svgW - padL - padR) / Math.max(1, stepsCount);
+                            return (
+                              <rect
+                                key={stepIdx}
+                                x={getX(stepIdx) - sliceW / 2}
+                                y={padT}
+                                width={sliceW}
+                                height={svgH - padT - padB}
+                                fill="transparent"
+                                className="cursor-pointer"
+                                onMouseEnter={() => setCompHoverStep(stepIdx)}
+                                onClick={() => setCompHoverStep(stepIdx)}
                               />
                             );
                           })}
@@ -6546,10 +6629,11 @@ export default function App() {
                               <text
                                 key={stepIdx}
                                 x={getX(stepIdx)}
-                                y={svgH - 6}
+                                y={svgH - 8}
                                 textAnchor="middle"
-                                fill="#A1A1AA"
-                                fontSize="10"
+                                fill="#E4E4E7"
+                                fontSize="12"
+                                fontWeight="600"
                               >
                                 {lbl}
                               </text>
