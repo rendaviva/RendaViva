@@ -5184,66 +5184,83 @@ export default function App() {
                 <span className="text-[11px] text-zinc-500 block mt-1">Consolidado em BRL (USD {usdRate.toFixed(2)})</span>
               </div>
 
-              <div className={`flex flex-col ${showGainBreakdownDrawer ? 'sm:col-span-3' : ''}`}>
-                <button
-                  type="button"
-                  onClick={() => setShowGainBreakdownDrawer((prev) => !prev)}
-                  className={`w-full text-left bg-[#161920] rounded-2xl p-5 transition-all cursor-pointer border ${
-                    showGainBreakdownDrawer
-                      ? 'border-[#FF6B00] ring-2 ring-[#FF6B00]/20 rounded-b-none border-b-0'
-                      : 'border-zinc-800/80 hover:border-[#FF6B00]/60'
-                  }`}
-                  title="Clique para abrir ou recolher o detalhamento de Valorização e Dividendos"
-                >
-                  <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
-                    <span>VALORIZAÇÃO ACUMULADA</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-semibold text-[#FF6B00]">
-                        {showGainBreakdownDrawer ? 'Ocultar Detalhes' : 'Detalhar'}
-                      </span>
-                      <ChevronDown
-                        className={`w-4 h-4 text-[#FF6B00] transition-transform duration-300 ${
-                          showGainBreakdownDrawer ? 'rotate-180' : ''
+              {(() => {
+                const totalDividendsReceivedBRL = dividends
+                  .filter((d) => d.status === 'Recebido')
+                  .reduce(
+                    (acc, d) =>
+                      acc + (Number(d.amount) || 0) * (d.currency === 'USD' ? usdRate : 1),
+                    0
+                  );
+                const totalDividendsProvisionedBRL = dividends
+                  .filter((d) => d.status !== 'Recebido')
+                  .reduce(
+                    (acc, d) =>
+                      acc + (Number(d.amount) || 0) * (d.currency === 'USD' ? usdRate : 1),
+                    0
+                  );
+                const totalDividendsAllBRL = Number(
+                  (totalDividendsReceivedBRL + totalDividendsProvisionedBRL).toFixed(2)
+                );
+                const appreciationOnlyBRL = Number(metrics.gainBRL.toFixed(2));
+                const accumulatedTotalGainBRL = Number(
+                  (appreciationOnlyBRL + totalDividendsAllBRL).toFixed(2)
+                );
+                const accumulatedTotalGainPct =
+                  metrics.totalInvestedBRL > 0
+                    ? (accumulatedTotalGainBRL / metrics.totalInvestedBRL) * 100
+                    : 0;
+
+                return (
+                  <div className={`flex flex-col ${showGainBreakdownDrawer ? 'sm:col-span-3' : ''}`}>
+                    <button
+                      type="button"
+                      onClick={() => setShowGainBreakdownDrawer((prev) => !prev)}
+                      className={`w-full text-left bg-[#161920] rounded-2xl p-5 transition-all cursor-pointer border ${
+                        showGainBreakdownDrawer
+                          ? 'border-[#FF6B00] ring-2 ring-[#FF6B00]/20 rounded-b-none border-b-0'
+                          : 'border-zinc-800/80 hover:border-[#FF6B00]/60'
+                      }`}
+                      title="Clique para abrir ou recolher o detalhamento de Valorização e Dividendos"
+                    >
+                      <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
+                        <span>VALORIZAÇÃO ACUMULADA</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-semibold text-[#FF6B00]">
+                            {showGainBreakdownDrawer ? 'Ocultar Detalhes' : 'Detalhar'}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-[#FF6B00] transition-transform duration-300 ${
+                              showGainBreakdownDrawer ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </div>
+                      </div>
+                      <span
+                        className={`text-2xl font-bold block tabular-nums ${
+                          accumulatedTotalGainBRL >= 0 ? 'text-emerald-400' : 'text-rose-400'
                         }`}
-                      />
-                    </div>
-                  </div>
-                  <span className={`text-2xl font-bold block ${metrics.gainBRL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {metrics.gainBRL >= 0 ? '+' : ''}{formatBRL(metrics.gainBRL)}
-                  </span>
-                  <span className="text-[11px] text-zinc-400 block mt-1">
-                    Rentabilidade patrimonial: <strong>{metrics.gainPct >= 0 ? '+' : ''}{metrics.gainPct.toFixed(2)}%</strong>
-                  </span>
-                </button>
+                      >
+                        {accumulatedTotalGainBRL >= 0 ? '+' : ''}
+                        {formatBRL(accumulatedTotalGainBRL)}
+                      </span>
+                      <span className="text-[11px] text-zinc-400 block mt-1">
+                        Rentabilidade total (cotação + proventos):{' '}
+                        <strong>
+                          {accumulatedTotalGainPct >= 0 ? '+' : ''}
+                          {accumulatedTotalGainPct.toFixed(2)}%
+                        </strong>
+                      </span>
+                    </button>
 
-                <div
-                  className={`grid transition-all duration-300 ease-out ${
-                    showGainBreakdownDrawer
-                      ? 'grid-rows-[1fr] opacity-100'
-                      : 'grid-rows-[0fr] opacity-0 pointer-events-none'
-                  }`}
-                >
-                  <div className="overflow-hidden">
-                    {(() => {
-                      const totalDividendsReceivedBRL = dividends
-                        .filter((d) => d.status === 'Recebido')
-                        .reduce(
-                          (acc, d) =>
-                            acc + (Number(d.amount) || 0) * (d.currency === 'USD' ? usdRate : 1),
-                          0
-                        );
-                      const totalDividendsProvisionedBRL = dividends
-                        .filter((d) => d.status !== 'Recebido')
-                        .reduce(
-                          (acc, d) =>
-                            acc + (Number(d.amount) || 0) * (d.currency === 'USD' ? usdRate : 1),
-                          0
-                        );
-                      const totalDividendsAllBRL = totalDividendsReceivedBRL + totalDividendsProvisionedBRL;
-                      const appreciationOnlyBRL = metrics.gainBRL;
-                      const combinedGainAndDivBRL = appreciationOnlyBRL + totalDividendsAllBRL;
-
-                      return (
+                    <div
+                      className={`grid transition-all duration-300 ease-out ${
+                        showGainBreakdownDrawer
+                          ? 'grid-rows-[1fr] opacity-100'
+                          : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                      }`}
+                    >
+                      <div className="overflow-hidden">
                         <div className="bg-[#161920] border border-t-zinc-800 border-[#FF6B00] rounded-b-2xl p-5 shadow-xl shadow-black/30 space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
@@ -5271,7 +5288,7 @@ export default function App() {
                                 QUANTO FOI DE VALORIZAÇÃO (COTAÇÃO)
                               </span>
                               <span
-                                className={`text-xl font-extrabold block ${
+                                className={`text-xl font-extrabold block tabular-nums ${
                                   appreciationOnlyBRL >= 0 ? 'text-emerald-400' : 'text-rose-400'
                                 }`}
                               >
@@ -5287,7 +5304,7 @@ export default function App() {
                               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block mb-1">
                                 QUANTO FOI DE DIVIDENDO (PROVENTOS)
                               </span>
-                              <span className="text-xl font-extrabold text-[#FF6B00] block">
+                              <span className="text-xl font-extrabold text-[#FF6B00] block tabular-nums">
                                 +{formatBRL(totalDividendsAllBRL)}
                               </span>
                               <span className="text-[11px] text-zinc-400 block mt-1">
@@ -5299,19 +5316,19 @@ export default function App() {
 
                           <div className="bg-zinc-950/70 border border-zinc-800/80 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="text-zinc-400">
-                              Soma de Valorização + Dividendos no período:
+                              Total acumulado (Valorização + Dividendos):
                             </span>
-                            <strong className="text-white font-extrabold">
-                              {combinedGainAndDivBRL >= 0 ? '+' : ''}
-                              {formatBRL(combinedGainAndDivBRL)}
+                            <strong className="text-white font-extrabold tabular-nums">
+                              {accumulatedTotalGainBRL >= 0 ? '+' : ''}
+                              {formatBRL(accumulatedTotalGainBRL)}
                             </strong>
                           </div>
                         </div>
-                      );
-                    })()}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
             </div>
 
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6">
