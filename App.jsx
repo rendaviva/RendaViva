@@ -1153,7 +1153,7 @@ export default function App() {
     if (clean === 'CSMG') clean = 'CSMG3';
     if (!clean) return;
     if (!isAllowedStockTicker(clean)) {
-      setSyncMessage(`O ticker "${clean}" não é uma ação. Esta análise aceita somente Ações (ex: PETR4, VALE3, BBAS3, CSMG3, AAPL) — FIIs e outros ativos não são aceitos.`);
+      setSyncMessage(`O ticker "${clean}" não é uma ação. Esta análise aceita somente Ações (ex: PETR4, VALE3, BBAS3, CSMG3, B3SA3, AAPL) — FIIs e outros ativos não são aceitos.`);
       setTimeout(() => setSyncMessage(''), 5500);
       return;
     }
@@ -1183,22 +1183,48 @@ export default function App() {
     let liveQuoteInfo = null;
     let liveFundamentalsFetched = false;
 
-    // 1. Tenta puxar cotação atual de múltiplas fontes públicas (Brapi / Yahoo / Stooq)
-    liveQuoteInfo = await fetchLiveStockPriceAnywhere(clean);
-    if (liveQuoteInfo && liveQuoteInfo.price > 0) {
-      price = liveQuoteInfo.price;
-      if (liveQuoteInfo.name) name = liveQuoteInfo.name;
-      if (!fromCatalog) {
-        lpa = Number((price / 8.5).toFixed(2));
-        vpa = Number((price * 0.9).toFixed(2));
-        dps12m = Number((price * 0.065).toFixed(2));
+    // 1. Consulta rota serverless /api/quotes para puxar cotação atualizada (BR ou EUA)
+    const isB3Sym = /^[A-Z0-9]{3,6}(3|4|5|6|11)$/.test(clean);
+    try {
+      const apiRes = await fetch(
+        `/api/quotes?symbol=${encodeURIComponent(clean)}&market=${isB3Sym ? 'BR' : 'US'}&_=${Date.now()}`
+      );
+      if (apiRes.ok) {
+        const qData = await apiRes.json();
+        if (qData && typeof qData.price === 'number' && qData.price > 0) {
+          price = Number(qData.price.toFixed(2));
+          if (qData.name) name = qData.name;
+          if (typeof qData.lastDiv === 'number' && qData.lastDiv > 0) {
+            dps12m = Number((qData.lastDiv * 12).toFixed(2));
+          }
+          liveQuoteInfo = { price, source: qData.source || 'Mercado ao vivo' };
+        }
+      }
+    } catch {
+      // prossegue para fontes públicas diretas
+    }
+
+    // 2. Se ainda não obteve cotação ao vivo, tenta fontes públicas diretas (Brapi / Yahoo / Stooq)
+    if (!liveQuoteInfo) {
+      liveQuoteInfo = await fetchLiveStockPriceAnywhere(clean);
+      if (liveQuoteInfo && liveQuoteInfo.price > 0) {
+        price = liveQuoteInfo.price;
+        if (liveQuoteInfo.name) name = liveQuoteInfo.name;
       }
     }
 
-    // 2. Consulta brapi.dev com módulos fundamentalistas
+    // 3. Se veio cotação ao vivo de ticker fora do catálogo fixo, recalcula premissas proporcionais à cotação atual
+    if (liveQuoteInfo && liveQuoteInfo.price > 0 && !fromCatalog) {
+      lpa = Number((price / 8.5).toFixed(2));
+      vpa = Number((price * 0.9).toFixed(2));
+      dps12m = Number((price * 0.065).toFixed(2));
+    }
+
+    // 4. Consulta brapi.dev com módulos fundamentalistas (e token se disponível)
     try {
+      const tokenParam = BRAPI_TOKEN ? `&token=${encodeURIComponent(BRAPI_TOKEN)}` : '';
       const res = await fetch(
-        `https://brapi.dev/api/quote/${encodeURIComponent(clean)}?fundamental=true&modules=summaryProfile,financialData,defaultKeyStatistics`
+        `https://brapi.dev/api/quote/${encodeURIComponent(clean)}?fundamental=true&modules=summaryProfile,financialData,defaultKeyStatistics${tokenParam}`
       );
       if (res.ok) {
         const data = await res.json();
@@ -1306,11 +1332,12 @@ export default function App() {
     setIsFetchingStockTicker(false);
     setSyncMessage(
       liveQuoteInfo
-        ? `Cotação de ${clean} puxada (${liveQuoteInfo.source}: R$ ${price.toFixed(2).replace('.', ',')}) e análise recalculada!`
-        : `Dados de ${clean} carregados. Você também pode ajustar qualquer indicador manualmente abaixo.`
+        ? `Cotação de ${clean} atualizada (${liveQuoteInfo.source}: R$ ${price.toFixed(2).replace('.', ',')}) e análise recalculada!`
+        : `Cotação de referência para ${clean} carregada (R$ ${price.toFixed(2).replace('.', ',')}). Você pode ajustar qualquer indicador abaixo.`
     );
     setTimeout(() => setSyncMessage(''), 4500);
   };
+
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
   const [yearsSim, setYearsSim] = useState(10);
@@ -3986,7 +4013,19 @@ export default function App() {
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (tab.id === 'valuation') {
+                      const targetSym =
+                        selectedAnalysisTicker === 'CUSTOM'
+                          ? customStockData.ticker || tickerSearchInput
+                          : selectedAnalysisTicker || tickerSearchInput;
+                      if (targetSym) {
+                        setTickerSearchInput(String(targetSym).toUpperCase());
+                        handleAnalyzeTickerLookup(targetSym);
+                      }
+                    }
+                  }}
                   className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap cursor-pointer relative ${
                     active
                       ? 'bg-[#FF6B00] text-white shadow-md shadow-[#FF6B00]/20'
