@@ -5942,83 +5942,252 @@ export default function App() {
           <div className="space-y-6 relative min-h-[500px]">
             {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-                <span className="text-xs text-zinc-400 block mb-1">RENDIMENTOS ISENTOS (DIVIDENDOS / FIIs / LCI-LCA)</span>
-                <span className="text-2xl font-bold text-emerald-400">{formatBRL(metrics.irExemptBRL)}</span>
-                <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Rendimentos Isentos e Não Tributáveis</span>
-              </div>
+            {(() => {
+              const totalAssetsCostBRL = assets.reduce(
+                (acc, a) =>
+                  acc +
+                  (Number(a.qty) || 0) *
+                    (Number(a.avgPrice) || 0) *
+                    (a.currency === 'USD' ? usdRate : 1),
+                0
+              );
+              const totalAssetsMarketBRL = metrics.totalMarketBRL;
+              const unrealizedGainBRL = totalAssetsMarketBRL - totalAssetsCostBRL;
 
-              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-                <span className="text-xs text-zinc-400 block mb-1">TRIBUTAÇÃO EXCLUSIVA (JCP / CDB / TESOURO)</span>
-                <span className="text-2xl font-bold text-[#FF6B00]">{formatBRL(metrics.irExclusiveBRL)}</span>
-                <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Rendimentos Sujeitos à Tributação Exclusiva</span>
-              </div>
+              const foreignCategories = new Set([
+                'Stocks',
+                'REITs',
+                'ETF Exterior',
+                'Time Deposit',
+                'Bonds',
+                'Cripto'
+              ]);
 
-              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
-                <span className="text-xs text-zinc-400 block mb-1">RENDIMENTOS NO EXTERIOR (USD → BRL)</span>
-                <span className="text-2xl font-bold text-sky-400">{formatBRL(metrics.irForeignBRL)}</span>
-                <span className="text-[11px] text-zinc-500 block mt-1">Ficha: Bens e Direitos / Rendimentos no Exterior</span>
-              </div>
-            </div>
+              const foreignCostBRL = assets
+                .filter((a) => foreignCategories.has(a.category))
+                .reduce(
+                  (acc, a) =>
+                    acc +
+                    (Number(a.qty) || 0) *
+                      (Number(a.avgPrice) || 0) *
+                      (a.currency === 'USD' ? usdRate : 1),
+                  0
+                );
 
-            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl overflow-hidden">
-              <div className="p-5 border-b border-zinc-800">
-                <h2 className="text-base font-semibold text-white">Bens e Direitos — Posição Consolidada (31/12)</h2>
-                <p className="text-xs text-zinc-400">
-                  Valores calculados pelo Custo de Aquisição para declaração no IRPF
-                </p>
-              </div>
+              const brCostBRL = Math.max(0, totalAssetsCostBRL - foreignCostBRL);
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
-                      <th className="py-3.5 px-4">Ativo</th>
-                      <th className="py-3.5 px-4 text-right">Qtd</th>
-                      <th className="py-3.5 px-4 text-right">Custo Unitário</th>
-                      <th className="py-3.5 px-4 text-right">Custo Total (Situação 31/12)</th>
-                      <th className="py-3.5 px-4">Discriminação Sugerida</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/60 text-sm">
-                    {assets.map((asset) => {
-                      const costTotal = asset.qty * asset.avgPrice;
-                      const groupCode = getIRGroupLabel(asset.category);
-                      const descText = `${asset.qty} unidade(s) de ${asset.ticker} - ${asset.name} (${asset.category}), custo de aquisição total de ${formatCurrency(costTotal, asset.currency)}.`;
+              const soldOrRealizedDivsBRL = dividends
+                .filter((d) => d.status === 'Recebido')
+                .reduce(
+                  (acc, d) =>
+                    acc + (Number(d.amount) || 0) * (d.currency === 'USD' ? usdRate : 1),
+                  0
+                );
 
-                      return (
-                        <tr key={asset.id} className="hover:bg-zinc-800/30">
-                          <td className="py-3.5 px-4">
-                            <div className="font-bold text-white">{asset.ticker}</div>
-                            <div className="text-[11px] text-zinc-400">{groupCode}</div>
-                          </td>
-                          <td className="py-3.5 px-4 text-right">{asset.qty}</td>
-                          <td className="py-3.5 px-4 text-right text-zinc-300">
-                            {formatCurrency(asset.avgPrice, asset.currency)}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-bold text-white">
-                            {formatCurrency(costTotal, asset.currency)}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center justify-between gap-2 bg-[#0F1115] border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-300">
-                              <span className="line-clamp-2">{descText}</span>
-                              <button
-                                onClick={() => copyIRText(asset.id, descText)}
-                                className="shrink-0 p-1.5 rounded-md bg-zinc-800 hover:bg-[#FF6B00] text-zinc-200 hover:text-white transition-colors cursor-pointer"
-                                title="Copiar texto para IRPF"
-                              >
-                                {copiedId === asset.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+              const fullIrReportText = [
+                'RELATÓRIO DE APOIO — IMPOSTO DE RENDA (IRPF) | RENDAVIVA',
+                `Dólar de referência (USD/BRL): R$ ${usdRate.toFixed(2).replace('.', ',')}`,
+                `Rendimentos Isentos (Dividendos / FIIs / LCI-LCA): ${formatBRL(metrics.irExemptBRL)}`,
+                `Tributação Exclusiva (JCP / CDB / Tesouro): ${formatBRL(metrics.irExclusiveBRL)}`,
+                `Rendimentos no Exterior (USD -> BRL): ${formatBRL(metrics.irForeignBRL)}`,
+                `Custo Total Bens e Direitos: ${formatBRL(totalAssetsCostBRL)} (Brasil: ${formatBRL(brCostBRL)} | Exterior/Cripto: ${formatBRL(foreignCostBRL)})`,
+                `Posição de Mercado Consolidada: ${formatBRL(totalAssetsMarketBRL)}`,
+                '',
+                '--- BENS E DIREITOS (CUSTO DE AQUISIÇÃO) ---',
+                ...assets.map((asset) => {
+                  const costTotal = (Number(asset.qty) || 0) * (Number(asset.avgPrice) || 0);
+                  const costInBrl = asset.currency === 'USD' ? costTotal * usdRate : costTotal;
+                  const groupCode = getIRGroupLabel(asset.category);
+                  const fxNote =
+                    asset.currency === 'USD'
+                      ? ` Convertido ao câmbio de R$ ${usdRate.toFixed(2).replace('.', ',')} equivale a ${formatBRL(costInBrl)}.`
+                      : '';
+                  return `[${groupCode}] ${asset.ticker} - ${asset.name}: ${asset.qty} unid., custo total de ${formatCurrency(costTotal, asset.currency)}.${fxNote}`;
+                })
+              ].join('\n');
+
+              return (
+                <>
+                  {/* Resumo das Fichas Principais de Rendimentos */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                      <span className="text-xs text-zinc-400 block mb-1">
+                        RENDIMENTOS ISENTOS (DIVIDENDOS / FIIs / LCI-LCA)
+                      </span>
+                      <span className="text-2xl font-bold text-emerald-400">
+                        {formatBRL(metrics.irExemptBRL)}
+                      </span>
+                      <span className="text-[11px] text-zinc-500 block mt-1">
+                        Ficha: Rendimentos Isentos e Não Tributáveis
+                      </span>
+                    </div>
+
+                    <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                      <span className="text-xs text-zinc-400 block mb-1">
+                        TRIBUTAÇÃO EXCLUSIVA (JCP / CDB / TESOURO)
+                      </span>
+                      <span className="text-2xl font-bold text-[#FF6B00]">
+                        {formatBRL(metrics.irExclusiveBRL)}
+                      </span>
+                      <span className="text-[11px] text-zinc-500 block mt-1">
+                        Ficha: Rendimentos Sujeitos à Tributação Exclusiva
+                      </span>
+                    </div>
+
+                    <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5">
+                      <span className="text-xs text-zinc-400 block mb-1">
+                        RENDIMENTOS NO EXTERIOR (USD → BRL)
+                      </span>
+                      <span className="text-2xl font-bold text-sky-400">
+                        {formatBRL(metrics.irForeignBRL)}
+                      </span>
+                      <span className="text-[11px] text-zinc-500 block mt-1">
+                        Ficha: Bens e Direitos / Rendimentos no Exterior
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Consolidado Patrimonial & Custo de Aquisição para IRPF */}
+                  <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-base font-bold text-white">
+                          Consolidado Fiscal & Apoio à Declaração
+                        </h2>
+                        <p className="text-xs text-zinc-400">
+                          Custo de aquisição separado entre Brasil e Exterior/Cripto, com dólar de referência em{' '}
+                          <strong className="text-zinc-200">R$ {usdRate.toFixed(2).replace('.', ',')}</strong>
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => copyIRText('full_ir_report', fullIrReportText)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white shadow-lg shadow-[#FF6B00]/20 transition-colors cursor-pointer"
+                      >
+                        {copiedId === 'full_ir_report' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Resumo Copiado!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copiar Resumo Completo IRPF</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3.5">
+                        <span className="text-zinc-400 block mb-1">Custo Total (Bens e Direitos)</span>
+                        <strong className="text-base font-bold text-white">
+                          {formatBRL(totalAssetsCostBRL)}
+                        </strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3.5">
+                        <span className="text-zinc-400 block mb-1">Custo Brasil (BRL)</span>
+                        <strong className="text-base font-bold text-emerald-400">
+                          {formatBRL(brCostBRL)}
+                        </strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3.5">
+                        <span className="text-zinc-400 block mb-1">Custo Exterior & Cripto</span>
+                        <strong className="text-base font-bold text-[#FF6B00]">
+                          {formatBRL(foreignCostBRL)}
+                        </strong>
+                      </div>
+                      <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3.5">
+                        <span className="text-zinc-400 block mb-1">Proventos Recebidos (Base)</span>
+                        <strong className="text-base font-bold text-sky-400">
+                          {formatBRL(soldOrRealizedDivsBRL)}
+                        </strong>
+                        <span className="text-[10px] text-zinc-500 block mt-0.5">
+                          Var. não realizada: {unrealizedGainBRL >= 0 ? '+' : ''}
+                          {formatBRL(unrealizedGainBRL)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tabela Detalhada de Bens e Direitos */}
+                  <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl overflow-hidden">
+                    <div className="p-5 border-b border-zinc-800">
+                      <h3 className="text-base font-semibold text-white">
+                        Bens e Direitos — Posição Consolidada
+                      </h3>
+                      <p className="text-xs text-zinc-400">
+                        Valores calculados pelo Custo de Aquisição para declaração no IRPF
+                      </p>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
+                            <th className="py-3.5 px-4">Ativo</th>
+                            <th className="py-3.5 px-4 text-right">Qtd</th>
+                            <th className="py-3.5 px-4 text-right">Custo Unitário</th>
+                            <th className="py-3.5 px-4 text-right">Custo Total</th>
+                            <th className="py-3.5 px-4">Discriminação Sugerida</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-800/60 text-sm">
+                          {assets.map((asset) => {
+                            const costTotal = (Number(asset.qty) || 0) * (Number(asset.avgPrice) || 0);
+                            const costInBrl = asset.currency === 'USD' ? costTotal * usdRate : costTotal;
+                            const groupCode = getIRGroupLabel(asset.category);
+                            const fxNote =
+                              asset.currency === 'USD'
+                                ? ` Equivalente em BRL (USD ${usdRate.toFixed(2).replace('.', ',')}): ${formatBRL(costInBrl)}.`
+                                : '';
+                            const descText = `${asset.qty} unidade(s) de ${asset.ticker} - ${asset.name} (${asset.category}), custo de aquisição total de ${formatCurrency(costTotal, asset.currency)}.${fxNote}`;
+
+                            return (
+                              <tr key={asset.id} className="hover:bg-zinc-800/30">
+                                <td className="py-3.5 px-4">
+                                  <div className="font-bold text-white">{asset.ticker}</div>
+                                  <div className="text-[11px] text-zinc-400">{groupCode}</div>
+                                </td>
+                                <td className="py-3.5 px-4 text-right">{asset.qty}</td>
+                                <td className="py-3.5 px-4 text-right text-zinc-300">
+                                  {formatCurrency(asset.avgPrice, asset.currency)}
+                                </td>
+                                <td className="py-3.5 px-4 text-right font-bold text-white">
+                                  <div>{formatCurrency(costTotal, asset.currency)}</div>
+                                  {asset.currency === 'USD' && (
+                                    <div className="text-[11px] font-normal text-zinc-400">
+                                      {formatBRL(costInBrl)}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="py-3.5 px-4">
+                                  <div className="flex items-center justify-between gap-2 bg-[#0F1115] border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-300">
+                                    <span className="line-clamp-2">{descText}</span>
+                                    <button
+                                      onClick={() => copyIRText(asset.id, descText)}
+                                      className="shrink-0 p-1.5 rounded-md bg-zinc-800 hover:bg-[#FF6B00] text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                                      title="Copiar texto para IRPF"
+                                    >
+                                      {copiedId === asset.id ? (
+                                        <Check className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <Copy className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
         {/* TAB 8: PAINEL ADMIN DE CLIENTES (RESTRITO AO ADMINISTRADOR) */}
