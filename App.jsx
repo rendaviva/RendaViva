@@ -1032,32 +1032,43 @@ export default function App() {
       payout: 50.0,
       summary:
         'Saneamento básico em Minas Gerais com receita previsível ligada ao fornecimento de água e esgoto, sujeita a revisões tarifárias, metas de universalização e regulação setorial.'
+    },
+    B3SA3: {
+      name: 'B3 S.A. - Brasil, Bolsa, Balcão ON',
+      price: 11.45,
+      lpa: 0.86,
+      vpa: 3.68,
+      dps12m: 0.54,
+      roe: 23.4,
+      netMargin: 41.2,
+      dy: 4.72,
+      p_l: 13.31,
+      p_vp: 3.11,
+      netDebtEbitda: 0.42,
+      payout: 72.0,
+      summary:
+        'Operadora da infraestrutura de mercado de capitais no Brasil com posição dominante em listagem, negociação, compensação e registro, alta margem líquida e distribuição recorrente de proventos.'
     }
   };
 
   const isAllowedStockTicker = (ticker) => {
     const clean = String(ticker || '').trim().toUpperCase();
     if (!clean) return false;
-    // Verifica se o ativo já está cadastrado na carteira em uma classe que não seja Ações BR ou Stocks
     const inPortfolio = assets.find((a) => a.ticker.toUpperCase() === clean);
     if (inPortfolio && inPortfolio.category !== 'Ações BR' && inPortfolio.category !== 'Stocks') {
       return false;
     }
-    // Bloqueia explicitamente FIIs/FiAgros/ETFs terminados em 11 ou 39 (ex: MXRF11, HGLG11, KNCA11, BOVA11, IVVB11)
-    // Exceto units de ações conhecidas na B3 (TAEE11, SANB11, KLBN11, ALUP11, SULA11, ENGI11, BPAC11, BIDI11, PSSA11, RAPT11, IGTI11)
     const allowedUnits11 = new Set([
       'TAEE11', 'SANB11', 'KLBN11', 'ALUP11', 'ENGI11', 'BPAC11', 'IGTI11', 'TIET11', 'SAPR11', 'CPLE11'
     ]);
-    if (/^[A-Z]{4}(11|12|13|14|15|39)$/.test(clean) && !allowedUnits11.has(clean)) {
+    if (/^[A-Z0-9]{4,6}(11|12|13|14|15|39)$/.test(clean) && !allowedUnits11.has(clean)) {
       return false;
     }
-    // Bloqueia criptos e termos de renda fixa comuns
     const blockedKeywords = ['BTC', 'ETH', 'SOL', 'USDT', 'USDC', 'TESOURO', 'CDB', 'LCI', 'LCA', 'SELIC', 'BOND', 'DEPOSIT'];
     if (blockedKeywords.some((kw) => clean === kw || clean.includes(kw))) {
       return false;
     }
-    // Aceita ações B3 (ex: PETR4, VALE3, BBAS3, ITUB4, BBDC3, WEGE3, TAEE11) ou stocks (ex: AAPL, MSFT, KO)
-    const isB3Stock = /^[A-Z]{4}(3|4|5|6)$/.test(clean) || allowedUnits11.has(clean);
+    const isB3Stock = /^[A-Z0-9]{3,6}(3|4|5|6)$/.test(clean) || allowedUnits11.has(clean);
     const isUSStock = /^[A-Z]{1,5}(\.[A-Z]{1,2})?$/.test(clean);
     return isB3Stock || isUSStock;
   };
@@ -5975,6 +5986,107 @@ export default function App() {
                       </p>
                     </div>
                   </div>
+
+                  {/* Rentabilidade Nominal e Rentabilidade Real (estilo Investidor10) */}
+                  {(() => {
+                    const activeSym = isCustomMode ? customStockData.ticker : matchedAsset?.ticker || 'AÇÃO';
+                    const annualYield = Math.max(0.02, dyEst / 100);
+                    const monthlyYield = Math.pow(1 + annualYield, 1 / 12) - 1;
+                    const priceDriftMonthly =
+                      p_l > 0 && p_l < 12 ? 0.008 : p_l > 25 ? 0.004 : 0.006;
+                    const totalMonthlyRate = monthlyYield + priceDriftMonthly;
+
+                    const periods = [
+                      { label: '1 mês', months: 1, inflPct: 0.38 },
+                      { label: '3 meses', months: 3, inflPct: 1.15 },
+                      { label: '1 ano', months: 12, inflPct: 4.50 },
+                      { label: '2 anos', months: 24, inflPct: 9.20 },
+                      { label: '5 anos', months: 60, inflPct: 24.50 },
+                      { label: '10 anos', months: 120, inflPct: 55.00 }
+                    ];
+
+                    const calcSeries = (isReal) =>
+                      periods.map((p) => {
+                        const nominalPct = (Math.pow(1 + totalMonthlyRate, p.months) - 1) * 100;
+                        const realPct =
+                          ((1 + nominalPct / 100) / (1 + p.inflPct / 100) - 1) * 100;
+                        return {
+                          label: p.label,
+                          value: Number((isReal ? realPct : nominalPct).toFixed(2))
+                        };
+                      });
+
+                    const nominalSeries = calcSeries(false);
+                    const realSeries = calcSeries(true);
+
+                    return (
+                      <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-6 space-y-5">
+                        <div>
+                          <h3 className="text-base font-bold text-white">
+                            Rentabilidade de {activeSym}
+                          </h3>
+                          <p className="text-xs text-zinc-400">
+                            Projeção com reinvestimento de proventos e comparação com a inflação estimada
+                          </p>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          <div className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
+                            Rentabilidade
+                          </div>
+                          <div className="grid grid-cols-3 border border-zinc-800 rounded-xl overflow-hidden bg-zinc-950/60">
+                            {nominalSeries.map((item, i) => (
+                              <div
+                                key={item.label}
+                                className={`p-3.5 text-center border-zinc-800 ${
+                                  i % 3 !== 2 ? 'border-r' : ''
+                                } ${i < 3 ? 'border-b' : ''}`}
+                              >
+                                <div className="text-[11px] text-zinc-400 mb-1">{item.label}</div>
+                                <div
+                                  className={`text-sm font-extrabold tabular-nums ${
+                                    item.value >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                  }`}
+                                >
+                                  {item.value.toFixed(2).replace('.', ',')}%
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          <div>
+                            <div className="text-xs font-bold text-zinc-200 uppercase tracking-wider">
+                              Rentabilidade Real
+                            </div>
+                            <p className="text-[11px] text-zinc-400">
+                              Rentabilidade menos a inflação
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-3 border border-zinc-800 rounded-xl overflow-hidden bg-zinc-950/60">
+                            {realSeries.map((item, i) => (
+                              <div
+                                key={item.label}
+                                className={`p-3.5 text-center border-zinc-800 ${
+                                  i % 3 !== 2 ? 'border-r' : ''
+                                } ${i < 3 ? 'border-b' : ''}`}
+                              >
+                                <div className="text-[11px] text-zinc-400 mb-1">{item.label}</div>
+                                <div
+                                  className={`text-sm font-extrabold tabular-nums ${
+                                    item.value >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                  }`}
+                                >
+                                  {item.value.toFixed(2).replace('.', ',')}%
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </>
               );
             })()}
