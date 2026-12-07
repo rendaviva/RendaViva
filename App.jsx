@@ -700,6 +700,8 @@ export default function App() {
   const [accountPhoneDraft, setAccountPhoneDraft] = useState('');
   const [newPasswordDraft, setNewPasswordDraft] = useState('');
   const [confirmPasswordDraft, setConfirmPasswordDraft] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [accountSaving, setAccountSaving] = useState(false);
   const [passwordResetSent, setPasswordResetSent] = useState(false);
@@ -3685,6 +3687,8 @@ export default function App() {
                     );
                     setNewPasswordDraft('');
                     setConfirmPasswordDraft('');
+                    setShowNewPassword(false);
+                    setShowConfirmPassword(false);
                     setPasswordResetSent(false);
                     setShowAccountModal(true);
                   }}
@@ -7361,28 +7365,50 @@ export default function App() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Nova senha</label>
-                  <input
-                    type="password"
-                    minLength={6}
-                    required
-                    placeholder="Mínimo 6 caracteres"
-                    value={newPasswordDraft}
-                    onChange={(e) => setNewPasswordDraft(e.target.value)}
-                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      minLength={6}
+                      required
+                      placeholder="Mínimo 6 caracteres"
+                      value={newPasswordDraft}
+                      onChange={(e) => setNewPasswordDraft(e.target.value)}
+                      className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      title={showNewPassword ? 'Ocultar nova senha' : 'Mostrar nova senha'}
+                      aria-label={showNewPassword ? 'Ocultar nova senha' : 'Mostrar nova senha'}
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Confirmar nova senha</label>
-                  <input
-                    type="password"
-                    minLength={6}
-                    required
-                    placeholder="Repita a nova senha"
-                    value={confirmPasswordDraft}
-                    onChange={(e) => setConfirmPasswordDraft(e.target.value)}
-                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      minLength={6}
+                      required
+                      placeholder="Repita a nova senha"
+                      value={confirmPasswordDraft}
+                      onChange={(e) => setConfirmPasswordDraft(e.target.value)}
+                      className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      title={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                      aria-label={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
