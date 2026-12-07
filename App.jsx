@@ -1800,11 +1800,13 @@ export default function App() {
       }
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       const sessionUser = session?.user || null;
       setCurrentUser(sessionUser);
       if (sessionUser) {
-        loadCloudUserData(sessionUser);
+        if (event === 'SIGNED_IN') {
+          loadCloudUserData(sessionUser);
+        }
       } else {
         setUserProfile(null);
         setIsPro(false);
@@ -3084,36 +3086,64 @@ export default function App() {
     return Math.max(...filteredDividendsHistory.map((m) => m.recebido + m.provisionado), 200);
   }, [filteredDividendsHistory]);
 
+  const parseFlexibleDecimal = (raw) => {
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : NaN;
+    const str = String(raw ?? '').trim().replace(/\s+/g, '');
+    if (!str) return NaN;
+    if (str.includes(',') && str.includes('.')) {
+      return parseFloat(str.replace(/\./g, '').replace(',', '.'));
+    }
+    return parseFloat(str.replace(',', '.'));
+  };
+
   const handleAddAsset = (e) => {
     e.preventDefault();
-    if (!newAsset.ticker || !newAsset.qty || !newAsset.avgPrice) return;
+    const cleanTicker = String(newAsset.ticker || '').toUpperCase().trim();
+    const parsedQty = parseFlexibleDecimal(newAsset.qty);
+    const parsedAvg = parseFlexibleDecimal(newAsset.avgPrice);
+    const parsedCurrent = parseFlexibleDecimal(newAsset.currentPrice);
+    const parsedDayPct = parseFlexibleDecimal(newAsset.dailyChangePct);
+    const parsedLastDiv = parseFlexibleDecimal(newAsset.lastDiv);
+
+    if (!cleanTicker || !Number.isFinite(parsedQty) || parsedQty <= 0 || !Number.isFinite(parsedAvg) || parsedAvg <= 0) {
+      setSyncMessage('Preencha Ticker, Quantidade e Preço Médio/Valor Aplicado válidos para salvar o ativo.');
+      setTimeout(() => setSyncMessage(''), 4000);
+      return;
+    }
+
     const created = {
-      id: Date.now(),
-      ticker: newAsset.ticker.toUpperCase().trim(),
-      name: newAsset.name.trim() || newAsset.ticker.toUpperCase().trim(),
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      ticker: cleanTicker,
+      name: String(newAsset.name || '').trim() || cleanTicker,
       category: newAsset.category,
       currency: newAsset.currency,
-      qty: Number(newAsset.qty),
-      avgPrice: Number(newAsset.avgPrice),
-      currentPrice: Number(newAsset.currentPrice || newAsset.avgPrice),
-      dailyChangePct: Number(newAsset.dailyChangePct || 0),
-      lastDiv: Number(newAsset.lastDiv || 0),
+      qty: parsedQty,
+      avgPrice: parsedAvg,
+      currentPrice: Number.isFinite(parsedCurrent) && parsedCurrent > 0 ? parsedCurrent : parsedAvg,
+      dailyChangePct: Number.isFinite(parsedDayPct) ? parsedDayPct : 0,
+      lastDiv: Number.isFinite(parsedLastDiv) && parsedLastDiv >= 0 ? parsedLastDiv : 0,
       payDay: newAsset.payDay === '' || newAsset.payDay === null || newAsset.payDay === undefined ? '' : Number(newAsset.payDay)
     };
+
+    setPortfolioCleared(false);
+    localStorage.setItem('rendaviva_portfolio_cleared', 'false');
     setAssets((prev) => [...prev, created]);
-    setNewAsset({
+    setCategoryFilter('Todos');
+    setNewAsset((prev) => ({
       ticker: '',
       name: '',
-      category: 'FIIs',
-      currency: 'BRL',
-      qty: '',
+      category: prev.category,
+      currency: prev.currency,
+      qty: FIXED_INCOME_CATEGORIES.includes(prev.category) ? '1' : '',
       avgPrice: '',
       currentPrice: '',
       dailyChangePct: '0',
       lastDiv: '',
       payDay: ''
-    });
+    }));
     setShowAddAssetModal(false);
+    setSyncMessage(`Ativo ${created.ticker} (${created.category}) adicionado à carteira!`);
+    setTimeout(() => setSyncMessage(''), 3500);
   };
 
   const handleConfirmAporte = (e) => {
@@ -6790,17 +6820,23 @@ export default function App() {
                         dailyChangePct: Number(newAsset.dailyChangePct || 0)
                       });
                       if (liveQuote && liveQuote.price > 0) {
-                        setNewAsset((prev) => ({
-                          ...prev,
-                          name: liveQuote.name || prev.name,
-                          currentPrice: String(liveQuote.price),
-                          avgPrice: prev.avgPrice || String(liveQuote.price),
-                          dailyChangePct: String(liveQuote.changePct ?? prev.dailyChangePct),
-                          lastDiv:
-                            !prev.lastDiv && liveQuote.lastDiv > 0
-                              ? String(liveQuote.lastDiv)
-                              : prev.lastDiv
-                        }));
+                        setNewAsset((prev) => {
+                          if (String(prev.ticker || '').trim().toUpperCase() !== clean) return prev;
+                          return {
+                            ...prev,
+                            name: prev.name || liveQuote.name || prev.name,
+                            currentPrice: prev.currentPrice || String(liveQuote.price),
+                            avgPrice: prev.avgPrice || String(liveQuote.price),
+                            dailyChangePct:
+                              prev.dailyChangePct && prev.dailyChangePct !== '0'
+                                ? prev.dailyChangePct
+                                : String(liveQuote.changePct ?? prev.dailyChangePct),
+                            lastDiv:
+                              !prev.lastDiv && liveQuote.lastDiv > 0
+                                ? String(liveQuote.lastDiv)
+                                : prev.lastDiv
+                          };
+                        });
                       }
                     }}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
@@ -6838,10 +6874,11 @@ export default function App() {
                   </label>
                   <input
                     required
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Ex: 10"
                     value={newAsset.qty}
-                    onChange={(e) => setNewAsset({ ...newAsset, qty: e.target.value })}
+                    onChange={(e) => setNewAsset({ ...newAsset, qty: e.target.value.replace(/[^0-9.,]/g, '') })}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
@@ -6851,10 +6888,11 @@ export default function App() {
                   </label>
                   <input
                     required
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Ex: 104,50"
                     value={newAsset.avgPrice}
-                    onChange={(e) => setNewAsset({ ...newAsset, avgPrice: e.target.value })}
+                    onChange={(e) => setNewAsset({ ...newAsset, avgPrice: e.target.value.replace(/[^0-9.,]/g, '') })}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
@@ -6863,10 +6901,11 @@ export default function App() {
                     {isFixedSelectedInModal ? 'Saldo Atual' : 'Cotação Atual'}
                   </label>
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Opcional"
                     value={newAsset.currentPrice}
-                    onChange={(e) => setNewAsset({ ...newAsset, currentPrice: e.target.value })}
+                    onChange={(e) => setNewAsset({ ...newAsset, currentPrice: e.target.value.replace(/[^0-9.,]/g, '') })}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
@@ -6878,22 +6917,22 @@ export default function App() {
                     {isFixedSelectedInModal ? 'Renda/Mês Est.' : 'Provento/Mês'}
                   </label>
                   <input
-                    type="number"
-                    step="any"
-                    placeholder="0.00"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
                     value={newAsset.lastDiv}
-                    onChange={(e) => setNewAsset({ ...newAsset, lastDiv: e.target.value })}
+                    onChange={(e) => setNewAsset({ ...newAsset, lastDiv: e.target.value.replace(/[^0-9.,]/g, '') })}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Var. Dia (%)</label>
                   <input
-                    type="number"
-                    step="any"
-                    placeholder="0.00"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
                     value={newAsset.dailyChangePct}
-                    onChange={(e) => setNewAsset({ ...newAsset, dailyChangePct: e.target.value })}
+                    onChange={(e) => setNewAsset({ ...newAsset, dailyChangePct: e.target.value.replace(/[^0-9.,-]/g, '') })}
                     className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
                   />
                 </div>
