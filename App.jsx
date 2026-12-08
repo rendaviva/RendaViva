@@ -3180,9 +3180,11 @@ export default function App() {
     return fullPatrimonyHistory;
   }, [fullPatrimonyHistory, patrimonyRange]);
 
-  // Série de 24 meses de Proventos baseada exclusivamente nos proventos reais cadastrados do usuário
+  // Série dinâmica de Proventos baseada nos meses reais cadastrados pelo usuário + projeção dos ativos
   const fullDividendsHistory = useMemo(() => {
+    const MONTH_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const groupedByYM = {};
+
     dividends.forEach((d) => {
       const ym = String(d.date || '').slice(0, 7);
       if (!/^\d{4}-\d{2}$/.test(ym)) return;
@@ -3197,35 +3199,64 @@ export default function App() {
       }
     });
 
-    const mapMonthToIdx = (ym) => {
-      const [yStr, mStr] = ym.split('-');
-      const y = Number(yStr);
-      const m = Number(mStr);
-      if (y === 2025 && m >= 1 && m <= 12) return m - 1;
-      if (y === 2026 && m >= 1 && m <= 12) return 12 + (m - 1);
-      return -1;
+    const ymKeys = Object.keys(groupedByYM).sort();
+    const now = new Date();
+    const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+    const parseYM = (ym) => {
+      const [y, m] = ym.split('-').map(Number);
+      return { y, m };
+    };
+    const formatYM = ({ y, m }) => `${y}-${String(m).padStart(2, '0')}`;
+    const addMonths = ({ y, m }, delta) => {
+      const total = y * 12 + (m - 1) + delta;
+      return { y: Math.floor(total / 12), m: (total % 12) + 1 };
     };
 
-    const merged24 = ALL_MONTH_LABELS.map((label) => ({
-      month: label,
-      shortLabel: label.replace('/26', ''),
-      recebido: 0,
-      provisionado: 0
-    }));
+    const endYM = ymKeys.length > 0 && ymKeys[ymKeys.length - 1] > currentYM ? ymKeys[ymKeys.length - 1] : currentYM;
+    const endObj = parseYM(endYM);
 
-    Object.entries(groupedByYM).forEach(([ym, vals]) => {
-      const idx = mapMonthToIdx(ym);
-      if (idx >= 0 && idx < merged24.length) {
-        merged24[idx] = {
-          ...merged24[idx],
-          recebido: Number(vals.recebido.toFixed(2)),
-          provisionado: Number(vals.provisionado.toFixed(2))
-        };
+    // Quando "Tudo" está ativo, começa exatamente no primeiro mês em que há provento cadastrado (mínimo 6 meses até o fim)
+    let startObj = addMonths(endObj, -11);
+    if (ymKeys.length > 0) {
+      const firstObj = parseYM(ymKeys[0]);
+      const diffFromFirst = (endObj.y - firstObj.y) * 12 + (endObj.m - firstObj.m);
+      if (diffFromFirst >= 5) {
+        startObj = firstObj;
+      } else {
+        startObj = addMonths(endObj, -5);
       }
-    });
+    }
 
-    return merged24;
-  }, [dividends, usdRate]);
+    const totalMonths = Math.max(6, (endObj.y - startObj.y) * 12 + (endObj.m - startObj.m) + 1);
+    const series = [];
+
+    for (let i = 0; i < totalMonths; i++) {
+      const cur = addMonths(startObj, i);
+      const ym = formatYM(cur);
+      const shortYear = String(cur.y).slice(-2);
+      const label = `${MONTH_PT[cur.m - 1]}/${shortYear}`;
+      const existing = groupedByYM[ym];
+
+      let rec = existing ? existing.recebido : 0;
+      let prov = existing ? existing.provisionado : 0;
+
+      // Se o mês atual ainda não tem proventos lançados, mas a carteira possui renda passiva estimada, exibe como provisionado
+      if (!existing && ym === currentYM && metrics.projectedMonthlyBRL > 0) {
+        prov = metrics.projectedMonthlyBRL;
+      }
+
+      series.push({
+        ym,
+        month: label,
+        shortLabel: `${MONTH_PT[cur.m - 1]}/${shortYear}`,
+        recebido: Number(rec.toFixed(2)),
+        provisionado: Number(prov.toFixed(2))
+      });
+    }
+
+    return series;
+  }, [dividends, usdRate, metrics.projectedMonthlyBRL]);
 
   const filteredDividendsHistory = useMemo(() => {
     if (dividendsRange === '6m') return fullDividendsHistory.slice(-6);
@@ -3234,7 +3265,8 @@ export default function App() {
   }, [fullDividendsHistory, dividendsRange]);
 
   const maxChartVal = useMemo(() => {
-    return Math.max(...filteredDividendsHistory.map((m) => m.recebido + m.provisionado), 200);
+    const peak = Math.max(...filteredDividendsHistory.map((m) => m.recebido + m.provisionado), 0);
+    return peak > 0 ? peak : 100;
   }, [filteredDividendsHistory]);
 
   const parseFlexibleDecimal = (raw) => {
@@ -4772,26 +4804,33 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="h-64 flex items-end justify-between gap-1 sm:gap-2 pt-8 pb-2 px-1 border-b border-zinc-800">
+                  <div className="relative h-64 flex items-end justify-between gap-1.5 sm:gap-2 pt-8 pb-2 px-1 border-b border-zinc-800">
+                    {filteredDividendsHistory.every((m) => m.recebido === 0 && m.provisionado === 0) && (
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-4 text-center">
+                        <span className="text-xs text-zinc-400 bg-zinc-900/90 border border-zinc-800 px-3.5 py-2 rounded-xl">
+                          Nenhum provento registrado neste período. Gere os proventos na aba <strong>Proventos</strong>.
+                        </span>
+                      </div>
+                    )}
                     {filteredDividendsHistory.map((item, idx) => {
-                      const recH = (item.recebido / maxChartVal) * 185;
-                      const provH = (item.provisionado / maxChartVal) * 185;
+                      const recH = item.recebido > 0 ? Math.max(8, (item.recebido / maxChartVal) * 185) : 0;
+                      const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 185) : 0;
                       const total = item.recebido + item.provisionado;
-                      const isAll = filteredDividendsHistory.length > 12;
-                      const isLast = idx === filteredDividendsHistory.length - 1;
-                      const nearEnd = idx >= filteredDividendsHistory.length - 3 && !isLast;
-                      const showLabel = !isAll || (idx % 3 === 0 && !nearEnd) || isLast;
-                      const isSelected = selectedDividendMonth === item.month;
                       const totalBars = filteredDividendsHistory.length;
+                      const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
+                      const isLast = idx === totalBars - 1;
+                      const nearEnd = idx >= totalBars - step && !isLast;
+                      const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
+                      const isSelected = selectedDividendMonth === item.month;
                       const tooltipAlignClass =
-                        idx <= 2
+                        idx <= 1
                           ? 'left-0'
-                          : idx >= totalBars - 3
+                          : idx >= totalBars - 2
                           ? 'right-0'
                           : 'left-1/2 -translate-x-1/2';
                       return (
                         <div
-                          key={item.month}
+                          key={item.ym || item.month}
                           onClick={() =>
                             setSelectedDividendMonth((prev) => (prev === item.month ? null : item.month))
                           }
@@ -4800,7 +4839,7 @@ export default function App() {
                           <div
                             className={`${
                               isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                            } ${tooltipAlignClass} transition-opacity absolute -top-9 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-20 pointer-events-none`}
+                            } ${tooltipAlignClass} transition-opacity absolute -top-9 bg-zinc-950 border border-zinc-700 text-[11px] px-2.5 py-1 rounded-lg shadow-lg whitespace-nowrap z-20 pointer-events-none`}
                           >
                             <span className="text-zinc-400 mr-1">{item.month}:</span>
                             <strong className="text-white">{formatBRL(total)}</strong>
@@ -4820,7 +4859,7 @@ export default function App() {
                             )}
                           </div>
                           <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap tracking-tight">
-                            {showLabel ? (isAll ? item.month.replace('/2026', '/26') : item.shortLabel) : ''}
+                            {showLabel ? item.shortLabel : ''}
                           </span>
                         </div>
                       );
@@ -5054,24 +5093,24 @@ export default function App() {
                   </div>
                 )}
                 {filteredDividendsHistory.map((item, idx) => {
-                  const recH = (item.recebido / maxChartVal) * 155;
-                  const provH = (item.provisionado / maxChartVal) * 155;
+                  const recH = item.recebido > 0 ? Math.max(8, (item.recebido / maxChartVal) * 155) : 0;
+                  const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 155) : 0;
                   const total = item.recebido + item.provisionado;
-                  const isAll = filteredDividendsHistory.length > 12;
-                  const isLast = idx === filteredDividendsHistory.length - 1;
-                  const nearEnd = idx >= filteredDividendsHistory.length - 3 && !isLast;
-                  const showLabel = !isAll || (idx % 3 === 0 && !nearEnd) || isLast;
-                  const isSelected = selectedDividendMonth === item.month;
                   const totalBars = filteredDividendsHistory.length;
+                  const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
+                  const isLast = idx === totalBars - 1;
+                  const nearEnd = idx >= totalBars - step && !isLast;
+                  const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
+                  const isSelected = selectedDividendMonth === item.month;
                   const tooltipAlignClass =
-                    idx <= 2
+                    idx <= 1
                       ? 'left-0'
-                      : idx >= totalBars - 3
+                      : idx >= totalBars - 2
                       ? 'right-0'
                       : 'left-1/2 -translate-x-1/2';
                   return (
                     <div
-                      key={item.month}
+                      key={item.ym || item.month}
                       onClick={() =>
                         setSelectedDividendMonth((prev) => (prev === item.month ? null : item.month))
                       }
@@ -5080,7 +5119,7 @@ export default function App() {
                       <div
                         className={`${
                           isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                        } ${tooltipAlignClass} transition-opacity absolute -top-9 bg-zinc-950 border border-zinc-700 text-[11px] px-2 py-1 rounded shadow-lg whitespace-nowrap z-20 pointer-events-none`}
+                        } ${tooltipAlignClass} transition-opacity absolute -top-9 bg-zinc-950 border border-zinc-700 text-[11px] px-2.5 py-1 rounded-lg shadow-lg whitespace-nowrap z-20 pointer-events-none`}
                       >
                         <span className="text-zinc-400 mr-1">{item.month}:</span>
                         <strong className="text-white">{formatBRL(total)}</strong>
@@ -5094,7 +5133,7 @@ export default function App() {
                         )}
                       </div>
                       <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap tracking-tight">
-                        {showLabel ? (isAll ? item.month.replace('/2026', '/26') : item.shortLabel) : ''}
+                        {showLabel ? item.shortLabel : ''}
                       </span>
                     </div>
                   );
