@@ -721,7 +721,7 @@ export default function App() {
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [accountSaving, setAccountSaving] = useState(false);
   const [passwordResetSent, setPasswordResetSent] = useState(false);
-  const [authMode, setAuthMode] = useState('signup'); // 'login' | 'signup'
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
   const [authFullName, setAuthFullName] = useState('');
   const [authPhone, setAuthPhone] = useState('');
   const [authEmail, setAuthEmail] = useState('');
