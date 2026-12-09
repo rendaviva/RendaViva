@@ -517,6 +517,44 @@ class AppErrorBoundary extends React.Component {
 export default function App() {
   const [activeTab, setActiveTab] = useState('overview');
 
+  // Garante tags apple-touch-icon, favicon e manifest atualizados no <head> para instalação como App no iOS/Android
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const ensureLink = (rel, href, sizes = null, type = null) => {
+      const selector = sizes
+        ? `link[rel="${rel}"][sizes="${sizes}"]`
+        : `link[rel="${rel}"]`;
+      let el = document.querySelector(selector);
+      if (!el) {
+        el = document.createElement('link');
+        el.rel = rel;
+        if (sizes) el.sizes = sizes;
+        if (type) el.type = type;
+        document.head.appendChild(el);
+      }
+      el.href = href;
+    };
+    const ensureMeta = (name, content) => {
+      let el = document.querySelector(`meta[name="${name}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.name = name;
+        document.head.appendChild(el);
+      }
+      el.content = content;
+    };
+
+    ensureLink('apple-touch-icon', '/icon-180.png?v=34', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=34', '192x192');
+    ensureLink('icon', '/icon-192.png?v=34', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=34');
+    ensureMeta('apple-mobile-web-app-capable', 'yes');
+    ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+    ensureMeta('apple-mobile-web-app-title', 'RendaViva');
+    ensureMeta('theme-color', '#0F1115');
+  }, []);
+
+
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [isAppStandalone, setIsAppStandalone] = useState(() => {
     if (typeof window === 'undefined') return false;
