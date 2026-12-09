@@ -7254,15 +7254,49 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={requestPushNotificationPermission}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
-                    title="Ativar notificações do navegador para alertas de preço"
-                  >
-                    <Bell className="w-3.5 h-3.5 text-[#FF6B00]" />
-                    <span>Ativar Avisos</span>
-                  </button>
+                  {(() => {
+                    const anyAlertActive = watchlistItems.some((w) => w.alertEnabled);
+                    return (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!anyAlertActive) {
+                            await requestPushNotificationPermission();
+                            setWatchlistItems((prev) =>
+                              checkWatchlistAlerts(
+                                prev.map((w) => ({
+                                  ...w,
+                                  alertEnabled: w.alertPrice > 0 ? true : w.alertEnabled,
+                                  alertTriggered: false
+                                }))
+                              )
+                            );
+                            setSyncMessage('Avisos de preço ativados nos ativos com alvo definido!');
+                            setTimeout(() => setSyncMessage(''), 3500);
+                          } else {
+                            setWatchlistItems((prev) =>
+                              prev.map((w) => ({
+                                ...w,
+                                alertEnabled: false,
+                                alertTriggered: false
+                              }))
+                            );
+                            setSyncMessage('Avisos de preço desativados!');
+                            setTimeout(() => setSyncMessage(''), 3500);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                          anyAlertActive
+                            ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                            : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-200'
+                        }`}
+                        title={anyAlertActive ? 'Desativar avisos de preço' : 'Ativar avisos de preço'}
+                      >
+                        <Bell className={`w-3.5 h-3.5 ${anyAlertActive ? 'text-emerald-400' : 'text-[#FF6B00]'}`} />
+                        <span>{anyAlertActive ? 'Avisos Ativos (Desativar)' : 'Ativar Avisos'}</span>
+                      </button>
+                    );
+                  })()}
 
                   <button
                     type="button"
@@ -7429,26 +7463,33 @@ export default function App() {
                             Alerta de Preço Alvo
                           </span>
 
-                          <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(item.alertEnabled)}
-                              onChange={(e) => {
-                                const enabled = e.target.checked;
-                                setWatchlistItems((prev) =>
-                                  checkWatchlistAlerts(
-                                    prev.map((w) =>
-                                      w.id === item.id
-                                        ? { ...w, alertEnabled: enabled, alertTriggered: false }
-                                        : w
-                                    )
-                                  )
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextEnabled = !item.alertEnabled;
+                              setWatchlistItems((prev) => {
+                                const updated = prev.map((w) =>
+                                  w.id === item.id
+                                    ? { ...w, alertEnabled: nextEnabled, alertTriggered: false }
+                                    : w
                                 );
-                              }}
-                              className="accent-[#FF6B00] w-3.5 h-3.5 cursor-pointer"
+                                return nextEnabled ? checkWatchlistAlerts(updated) : updated;
+                              });
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                              item.alertEnabled
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                                : 'bg-zinc-800/90 border-zinc-700 text-zinc-400 hover:text-white'
+                            }`}
+                            title={item.alertEnabled ? 'Clique para desativar o aviso deste ativo' : 'Clique para ativar o aviso deste ativo'}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                item.alertEnabled ? 'bg-emerald-400' : 'bg-zinc-500'
+                              }`}
                             />
-                            <span>{item.alertEnabled ? 'Ativo' : 'Desativado'}</span>
-                          </label>
+                            <span>{item.alertEnabled ? 'Aviso Ativado' : 'Aviso Desativado'}</span>
+                          </button>
                         </div>
 
                         <div className="grid grid-cols-12 gap-2">
