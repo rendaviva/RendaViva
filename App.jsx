@@ -1535,36 +1535,49 @@ export default function App() {
     }
   }, [watchlistItems]);
 
-  const checkWatchlistAlerts = (itemsToCheck) => {
-    let triggeredAlertMsg = null;
-    let hasChanges = false;
+  const evaluateWatchlistAlertsPure = (itemsToCheck) => {
+    const triggeredMessages = [];
     const updated = itemsToCheck.map((item) => {
-      if (!item.alertEnabled || item.alertTriggered || !item.alertPrice || item.alertPrice <= 0 || !item.currentPrice || item.currentPrice <= 0) {
+      if (
+        item.alertManuallyDisabled ||
+        !item.alertEnabled ||
+        item.alertTriggered ||
+        !item.alertPrice ||
+        item.alertPrice <= 0 ||
+        !item.currentPrice ||
+        item.currentPrice <= 0
+      ) {
         return item;
       }
       const hitBelow = item.alertCondition === 'below' && item.currentPrice <= item.alertPrice;
       const hitAbove = item.alertCondition === 'above' && item.currentPrice >= item.alertPrice;
       if (hitBelow || hitAbove) {
-        hasChanges = true;
         const currSym = item.currency === 'USD' ? 'US$' : 'R$';
         const condText = hitBelow ? 'atingiu ou caiu abaixo de' : 'atingiu ou superou';
-        triggeredAlertMsg = `Alerta de Preço (${item.ticker}): cotação atual ${currSym} ${item.currentPrice.toFixed(2).replace('.', ',')} ${condText} ${currSym} ${Number(item.alertPrice).toFixed(2).replace('.', ',')}!`;
+        triggeredMessages.push(
+          `Alerta de Preço (${item.ticker}): cotação atual ${currSym} ${item.currentPrice.toFixed(2).replace('.', ',')} ${condText} ${currSym} ${Number(item.alertPrice).toFixed(2).replace('.', ',')}!`
+        );
         return { ...item, alertTriggered: true };
       }
       return item;
     });
+    return { updated, triggeredMessages };
+  };
 
-    if (triggeredAlertMsg) {
-      setSyncMessage(triggeredAlertMsg);
+  const checkWatchlistAlerts = (itemsToCheck) => {
+    const { updated, triggeredMessages } = evaluateWatchlistAlertsPure(itemsToCheck);
+    if (triggeredMessages.length > 0) {
+      const msg = triggeredMessages[0];
+      setSyncMessage(msg);
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         try {
-          new Notification('RendaViva — Alerta de Preço Atingido!', { body: triggeredAlertMsg });
+          new Notification('RendaViva — Alerta de Preço Atingido!', { body: msg });
         } catch {
           // ignora em navegadores sem suporte
         }
       }
     }
-    return hasChanges ? updated : itemsToCheck;
+    return updated;
   };
 
   const refreshWatchlistQuotes = async (silent = false) => {
@@ -1601,6 +1614,7 @@ export default function App() {
       );
       const checked = checkWatchlistAlerts(refreshed);
       setWatchlistItems(checked);
+      saveWatchlistImmediate(checked);
       if (!silent) {
         setSyncMessage('Cotações e alertas da Lista de Interesses atualizados!');
         setTimeout(() => setSyncMessage(''), 3500);
@@ -7297,25 +7311,30 @@ export default function App() {
                         onClick={async () => {
                           if (!anyAlertActive) {
                             await requestPushNotificationPermission();
-                            setWatchlistItems((prev) =>
-                              checkWatchlistAlerts(
-                                prev.map((w) => ({
-                                  ...w,
-                                  alertEnabled: w.alertPrice > 0 ? true : w.alertEnabled,
-                                  alertTriggered: false
-                                }))
-                              )
-                            );
+                            setWatchlistItems((prev) => {
+                              const mapped = prev.map((w) => ({
+                                ...w,
+                                alertEnabled: w.alertPrice > 0 ? true : w.alertEnabled,
+                                alertManuallyDisabled: false,
+                                alertTriggered: false
+                              }));
+                              const checked = checkWatchlistAlerts(mapped);
+                              saveWatchlistImmediate(checked);
+                              return checked;
+                            });
                             setSyncMessage('Avisos de preço ativados nos ativos com alvo definido!');
                             setTimeout(() => setSyncMessage(''), 3500);
                           } else {
-                            setWatchlistItems((prev) =>
-                              prev.map((w) => ({
+                            setWatchlistItems((prev) => {
+                              const next = prev.map((w) => ({
                                 ...w,
                                 alertEnabled: false,
+                                alertManuallyDisabled: true,
                                 alertTriggered: false
-                              }))
-                            );
+                              }));
+                              saveWatchlistImmediate(next);
+                              return next;
+                            });
                             setSyncMessage('Avisos de preço desativados!');
                             setTimeout(() => setSyncMessage(''), 3500);
                           }
@@ -7503,12 +7522,19 @@ export default function App() {
                             onClick={() => {
                               const nextEnabled = !item.alertEnabled;
                               setWatchlistItems((prev) => {
-                                const updated = prev.map((w) =>
+                                const mapped = prev.map((w) =>
                                   w.id === item.id
-                                    ? { ...w, alertEnabled: nextEnabled, alertTriggered: false }
+                                    ? {
+                                        ...w,
+                                        alertEnabled: nextEnabled,
+                                        alertManuallyDisabled: !nextEnabled,
+                                        alertTriggered: false
+                                      }
                                     : w
                                 );
-                                return nextEnabled ? checkWatchlistAlerts(updated) : updated;
+                                const finalList = nextEnabled ? checkWatchlistAlerts(mapped) : mapped;
+                                saveWatchlistImmediate(finalList);
+                                return finalList;
                               });
                             }}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
@@ -7532,15 +7558,16 @@ export default function App() {
                             value={item.alertCondition || 'below'}
                             onChange={(e) => {
                               const nextCond = e.target.value;
-                              setWatchlistItems((prev) =>
-                                checkWatchlistAlerts(
-                                  prev.map((w) =>
-                                    w.id === item.id
-                                      ? { ...w, alertCondition: nextCond, alertTriggered: false }
-                                      : w
-                                  )
-                                )
-                              );
+                              setWatchlistItems((prev) => {
+                                const mapped = prev.map((w) =>
+                                  w.id === item.id
+                                    ? { ...w, alertCondition: nextCond, alertTriggered: false }
+                                    : w
+                                );
+                                const finalList = checkWatchlistAlerts(mapped);
+                                saveWatchlistImmediate(finalList);
+                                return finalList;
+                              });
                             }}
                             className="col-span-6 bg-[#0F1115] border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF6B00]"
                           >
@@ -7568,17 +7595,26 @@ export default function App() {
                                 const parsed = parseFlexibleDecimal(cleaned);
                                 const hasValidPrice = Number.isFinite(parsed) && parsed > 0;
                                 setWatchlistItems((prev) => {
-                                  const next = prev.map((w) =>
-                                    w.id === item.id
-                                      ? {
-                                          ...w,
-                                          alertPriceDraft: cleaned,
-                                          alertPrice: hasValidPrice ? parsed : null,
-                                          alertEnabled: hasValidPrice ? true : w.alertEnabled,
-                                          alertTriggered: false
-                                        }
-                                      : w
-                                  );
+                                  const next = prev.map((w) => {
+                                    if (w.id !== item.id) return w;
+                                    const shouldEnable =
+                                      hasValidPrice && !w.alertManuallyDisabled
+                                        ? true
+                                        : !hasValidPrice
+                                        ? false
+                                        : w.alertEnabled;
+                                    return {
+                                      ...w,
+                                      alertPriceDraft: cleaned,
+                                      alertPrice: hasValidPrice
+                                        ? parsed
+                                        : cleaned === ''
+                                        ? null
+                                        : w.alertPrice,
+                                      alertEnabled: shouldEnable,
+                                      alertTriggered: false
+                                    };
+                                  });
                                   saveWatchlistImmediate(next);
                                   return next;
                                 });
@@ -7593,15 +7629,37 @@ export default function App() {
                                         : w.alertPrice !== null && w.alertPrice !== undefined
                                         ? String(w.alertPrice)
                                         : '';
+                                    if (rawDraft.trim() === '') {
+                                      return {
+                                        ...w,
+                                        alertPrice: null,
+                                        alertPriceDraft: '',
+                                        alertEnabled: false,
+                                        alertTriggered: false
+                                      };
+                                    }
                                     const parsed = parseFlexibleDecimal(rawDraft);
                                     const hasValidPrice = Number.isFinite(parsed) && parsed > 0;
+                                    if (!hasValidPrice) {
+                                      const fallbackPrice =
+                                        Number.isFinite(Number(w.alertPrice)) && Number(w.alertPrice) > 0
+                                          ? Number(w.alertPrice)
+                                          : null;
+                                      return {
+                                        ...w,
+                                        alertPrice: fallbackPrice,
+                                        alertPriceDraft:
+                                          fallbackPrice !== null
+                                            ? String(fallbackPrice).replace('.', ',')
+                                            : '',
+                                        alertTriggered: false
+                                      };
+                                    }
                                     return {
                                       ...w,
-                                      alertPrice: hasValidPrice ? parsed : null,
-                                      alertPriceDraft: hasValidPrice
-                                        ? String(parsed).replace('.', ',')
-                                        : '',
-                                      alertEnabled: hasValidPrice ? true : w.alertEnabled,
+                                      alertPrice: parsed,
+                                      alertPriceDraft: String(parsed).replace('.', ','),
+                                      alertEnabled: !w.alertManuallyDisabled ? true : w.alertEnabled,
                                       alertTriggered: false
                                     };
                                   });
