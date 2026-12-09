@@ -892,6 +892,7 @@ export default function App() {
   });
 
   const [showPatrimonyAllocation, setShowPatrimonyAllocation] = useState(false);
+  const [expandedAllocationCat, setExpandedAllocationCat] = useState(null);
   const [portfolioCleared, setPortfolioCleared] = useState(() => {
     return localStorage.getItem('rendaviva_portfolio_cleared') === 'true';
   });
@@ -4440,13 +4441,19 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+                        <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 items-start">
                           {Object.entries(metrics.byCategory)
                             .sort((a, b) => b[1] - a[1])
                             .map(([cat, val]) => {
                               const pct = metrics.totalMarketBRL > 0 ? (val / metrics.totalMarketBRL) * 100 : 0;
                               const barClass = CATEGORY_COLORS[cat]?.bg || 'bg-[#FF6B00]';
-                              const catAssets = assets.filter((a) => a.category === cat);
+                              const catAssets = assets
+                                .filter((a) => a.category === cat)
+                                .sort((a, b) => {
+                                  const valA = a.qty * a.currentPrice * (a.currency === 'USD' ? usdRate : 1);
+                                  const valB = b.qty * b.currentPrice * (b.currency === 'USD' ? usdRate : 1);
+                                  return valB - valA;
+                                });
                               const catInvestedBRL = catAssets.reduce(
                                 (sum, item) =>
                                   sum +
@@ -4457,37 +4464,133 @@ export default function App() {
                               );
                               const catVarPct =
                                 catInvestedBRL > 0 ? ((val - catInvestedBRL) / catInvestedBRL) * 100 : 0;
+                              const isSubOpen = expandedAllocationCat === cat;
 
                               return (
-                                <div key={cat} className="bg-zinc-900/50 border border-zinc-800/70 rounded-xl p-3.5">
-                                  <div className="flex items-center justify-between text-xs mb-1.5">
-                                    <span className="font-semibold text-zinc-200 flex items-center gap-1.5">
-                                      <span className={`w-2.5 h-2.5 rounded-full ${barClass}`} />
-                                      {cat}
-                                    </span>
-                                    <div className="flex items-center gap-2">
-                                      <span
-                                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                          catVarPct >= 0
-                                            ? 'bg-emerald-500/15 text-emerald-400'
-                                            : 'bg-rose-500/15 text-rose-400'
-                                        }`}
-                                      >
-                                        {catVarPct >= 0 ? '+' : ''}
-                                        {catVarPct.toFixed(1)}%
+                                <div
+                                  key={cat}
+                                  className={`rounded-xl border transition-all overflow-hidden ${
+                                    isSubOpen
+                                      ? 'bg-zinc-900/90 border-[#FF6B00]/60 shadow-lg shadow-black/30'
+                                      : 'bg-zinc-900/50 border-zinc-800/70 hover:border-zinc-700'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedAllocationCat((prev) => (prev === cat ? null : cat))
+                                    }
+                                    className="w-full text-left p-3.5 cursor-pointer"
+                                    title={`Clique para ${isSubOpen ? 'recolher' : 'ver'} os ativos de ${cat}`}
+                                  >
+                                    <div className="flex items-center justify-between text-xs mb-1.5">
+                                      <span className="font-semibold text-zinc-200 flex items-center gap-1.5">
+                                        <span className={`w-2.5 h-2.5 rounded-full ${barClass}`} />
+                                        {cat}
                                       </span>
-                                      <span className="font-bold text-white">{pct.toFixed(1)}%</span>
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                            catVarPct >= 0
+                                              ? 'bg-emerald-500/15 text-emerald-400'
+                                              : 'bg-rose-500/15 text-rose-400'
+                                          }`}
+                                        >
+                                          {catVarPct >= 0 ? '+' : ''}
+                                          {catVarPct.toFixed(1)}%
+                                        </span>
+                                        <span className="font-bold text-white">{pct.toFixed(1)}%</span>
+                                        <ChevronDown
+                                          className={`w-3.5 h-3.5 text-zinc-400 transition-transform duration-300 ${
+                                            isSubOpen ? 'rotate-180 text-[#FF6B00]' : ''
+                                          }`}
+                                        />
+                                      </div>
                                     </div>
-                                  </div>
-                                  <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1.5">
-                                    <div
-                                      style={{ width: `${pct}%` }}
-                                      className={`h-full rounded-full ${barClass}`}
-                                    />
-                                  </div>
-                                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                                    <span>{catAssets.length} ativo(s)</span>
-                                    <span className="font-semibold text-zinc-200">{formatBRL(val)}</span>
+                                    <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1.5">
+                                      <div
+                                        style={{ width: `${pct}%` }}
+                                        className={`h-full rounded-full ${barClass}`}
+                                      />
+                                    </div>
+                                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                                      <span className="inline-flex items-center gap-1">
+                                        {catAssets.length} ativo(s)
+                                        <span className="text-[10px] text-[#FF6B00] font-medium">
+                                          • {isSubOpen ? 'Ocultar' : 'Ver ativos'}
+                                        </span>
+                                      </span>
+                                      <span className="font-semibold text-zinc-200">{formatBRL(val)}</span>
+                                    </div>
+                                  </button>
+
+                                  {/* SUB-GAVETA DESLIZANTE COM OS ATIVOS DA CLASSE */}
+                                  <div
+                                    className={`grid transition-all duration-300 ease-out ${
+                                      isSubOpen
+                                        ? 'grid-rows-[1fr] opacity-100'
+                                        : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                                    }`}
+                                  >
+                                    <div className="overflow-hidden">
+                                      <div className="border-t border-zinc-800/90 bg-zinc-950/75 px-3 py-2.5 space-y-2">
+                                        {catAssets.map((item) => {
+                                          const mult = item.currency === 'USD' ? usdRate : 1;
+                                          const itemMarketBRL = item.qty * item.currentPrice * mult;
+                                          const itemPortfolioPct =
+                                            metrics.totalMarketBRL > 0
+                                              ? (itemMarketBRL / metrics.totalMarketBRL) * 100
+                                              : 0;
+                                          const dayVar =
+                                            typeof item.dailyChangePct === 'number'
+                                              ? item.dailyChangePct
+                                              : 0;
+
+                                          return (
+                                            <div
+                                              key={item.id}
+                                              className="flex items-center justify-between gap-2 bg-zinc-900/90 border border-zinc-800/80 rounded-lg px-2.5 py-2 text-xs"
+                                            >
+                                              <div className="min-w-0">
+                                                <div className="font-bold text-white truncate">
+                                                  {item.ticker}
+                                                </div>
+                                                <div className="text-[10px] text-zinc-400 truncate">
+                                                  {item.qty} unid. • {formatBRL(itemMarketBRL)}
+                                                </div>
+                                              </div>
+
+                                              <div className="flex items-center gap-2 shrink-0">
+                                                <div className="text-right">
+                                                  <span className="text-[9px] uppercase tracking-wider text-zinc-500 block">
+                                                    Dia
+                                                  </span>
+                                                  <span
+                                                    className={`text-[11px] font-bold tabular-nums ${
+                                                      dayVar >= 0
+                                                        ? 'text-emerald-400'
+                                                        : 'text-rose-400'
+                                                    }`}
+                                                  >
+                                                    {dayVar >= 0 ? '+' : ''}
+                                                    {dayVar.toFixed(2)}%
+                                                  </span>
+                                                </div>
+
+                                                <div className="text-right border-l border-zinc-800 pl-2">
+                                                  <span className="text-[9px] uppercase tracking-wider text-zinc-500 block">
+                                                    Carteira
+                                                  </span>
+                                                  <span className="text-[11px] font-extrabold text-[#FF6B00] tabular-nums">
+                                                    {itemPortfolioPct.toFixed(1)}%
+                                                  </span>
+                                                </div>
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
                                   </div>
                                 </div>
                               );
