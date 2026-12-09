@@ -3773,18 +3773,6 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    setAuthMode('signup');
-                    setAuthError('');
-                  }}
-                  className={`py-2.5 rounded-lg font-bold transition-colors cursor-pointer ${
-                    authMode === 'signup' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  Criar Conta Gratuita
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
                     setAuthMode('login');
                     setAuthError('');
                   }}
@@ -3793,6 +3781,18 @@ export default function App() {
                   }`}
                 >
                   Já tenho conta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setAuthError('');
+                  }}
+                  className={`py-2.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                    authMode === 'signup' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Criar Conta Gratuita
                 </button>
               </div>
 
