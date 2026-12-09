@@ -576,7 +576,7 @@ export default function App() {
   const GUIDED_TOUR_STEPS = [
     {
       tab: 'overview',
-      badge: 'Passo 1 de 7 • Visão Geral',
+      badge: 'Passo 1 de 8 • Visão Geral',
       title: 'Bem-vindo ao RendaViva!',
       description:
         'Aqui você acompanha seu Patrimônio Consolidado (Brasil, Exterior e Cripto), a Renda Passiva Mensal estimada, seu Yield on Cost e a evolução dos proventos.',
@@ -584,7 +584,7 @@ export default function App() {
     },
     {
       tab: 'portfolio',
-      badge: 'Passo 2 de 7 • Carteira',
+      badge: 'Passo 2 de 8 • Carteira',
       title: 'Cadastre seus Ativos e Aportes',
       description:
         'Na aba Carteira você filtra por classe (FIIs, Ações BR, ETF BR, Stocks, REITs, Cripto e Renda Fixa) e cadastra seus investimentos pelo botão "+ Novo Ativo".',
@@ -592,7 +592,7 @@ export default function App() {
     },
     {
       tab: 'dividends',
-      badge: 'Passo 3 de 7 • Proventos',
+      badge: 'Passo 3 de 8 • Proventos',
       title: 'Controle sua Agenda de Dividendos',
       description:
         'Acompanhe o histórico mensal de recebimentos e os pagamentos provisionados. Basta tocar no status de qualquer provento para marcar como "Recebido".',
@@ -600,7 +600,7 @@ export default function App() {
     },
     {
       tab: 'goals',
-      badge: 'Passo 4 de 7 • Metas',
+      badge: 'Passo 4 de 8 • Metas',
       title: 'Defina suas Metas de Liberdade Financeira',
       description:
         'Configure sua Meta de Renda Passiva mensal e sua Meta de Patrimônio alvo, acompanhando os marcos de 25%, 50%, 75% e 100%.',
@@ -608,7 +608,7 @@ export default function App() {
     },
     {
       tab: 'simulator',
-      badge: 'Passo 5 de 7 • Ferramentas Pro',
+      badge: 'Passo 5 de 8 • Ferramentas Pro',
       title: 'Simulador de FIIs & Análise de Ações',
       description:
         'Calcule o Número Mágico e o efeito bola de neve nos FIIs, e avalie ações pelo Preço Justo de Benjamin Graham e Preço Teto de Décio Bazin.',
@@ -616,15 +616,23 @@ export default function App() {
     },
     {
       tab: 'comparison',
-      badge: 'Passo 6 de 7 • Comparação',
+      badge: 'Passo 6 de 8 • Comparação',
       title: 'Compare Ativos, Classes e Índices',
       description:
         'Na aba Comparação você coloca lado a lado Ações, FIIs, FiAgros, ETFs BR e Exterior, REITs, Stocks, Fundos, Previdência, Poupança e índices como CDI, IFIX, IBOV e IVVB11.',
       tip: 'Simule quanto teria hoje se tivesse investido R$ 1.000, R$ 5.000 ou R$ 10.000 em períodos de 3 meses até 10 anos e toque no gráfico para inspecionar cada ponto.'
     },
     {
+      tab: 'watchlist',
+      badge: 'Passo 7 de 8 • Lista de Interesses',
+      title: 'Monitore até 8 Ativos e Alertas de Preço',
+      description:
+        'Na aba Lista de Interesses você salva até 8 ativos favoritos, acompanha a variação diária e cria alertas de preço alvo (maior ou menor) para ser avisado.',
+      tip: 'Defina um preço alvo acima ou abaixo da cotação atual para receber avisos quando surgir uma oportunidade de compra ou venda.'
+    },
+    {
       tab: 'irpf',
-      badge: 'Passo 7 de 7 • IRPF & App',
+      badge: 'Passo 8 de 8 • IRPF & App',
       title: 'Imposto de Renda e App no Celular',
       description:
         'Na aba Imposto de Renda você encontra os totais separados por ficha e textos prontos de Bens e Direitos com botão de copiar com um toque.',
@@ -1475,6 +1483,182 @@ export default function App() {
   ]);
   const [isAddingCompAsset, setIsAddingCompAsset] = useState(false);
   const [compHoverStep, setCompHoverStep] = useState(null);
+
+  // ESTADOS DA ABA LISTA DE INTERESSES (WATCHLIST ATÉ 8 ATIVOS + ALERTAS DE PREÇO MAIOR/MENOR)
+  const [watchlistItems, setWatchlistItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem('rendaviva_watchlist');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [watchlistSearchQuery, setWatchlistSearchQuery] = useState('');
+  const [watchlistSelectedCategory, setWatchlistSelectedCategory] = useState('Ações BR');
+  const [watchlistAlertCondition, setWatchlistAlertCondition] = useState('below'); // 'below' | 'above'
+  const [watchlistAlertTargetInput, setWatchlistAlertTargetInput] = useState('');
+  const [isAddingWatchlistItem, setIsAddingWatchlistItem] = useState(false);
+  const [isRefreshingWatchlist, setIsRefreshingWatchlist] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem('rendaviva_watchlist', JSON.stringify(watchlistItems));
+  }, [watchlistItems]);
+
+  const checkWatchlistAlerts = (itemsToCheck) => {
+    let triggeredAlertMsg = null;
+    let hasChanges = false;
+    const updated = itemsToCheck.map((item) => {
+      if (!item.alertEnabled || item.alertTriggered || !item.alertPrice || item.alertPrice <= 0 || !item.currentPrice || item.currentPrice <= 0) {
+        return item;
+      }
+      const hitBelow = item.alertCondition === 'below' && item.currentPrice <= item.alertPrice;
+      const hitAbove = item.alertCondition === 'above' && item.currentPrice >= item.alertPrice;
+      if (hitBelow || hitAbove) {
+        hasChanges = true;
+        const currSym = item.currency === 'USD' ? 'US$' : 'R$';
+        const condText = hitBelow ? 'atingiu ou caiu abaixo de' : 'atingiu ou superou';
+        triggeredAlertMsg = `Alerta de Preço (${item.ticker}): cotação atual ${currSym} ${item.currentPrice.toFixed(2).replace('.', ',')} ${condText} ${currSym} ${Number(item.alertPrice).toFixed(2).replace('.', ',')}!`;
+        return { ...item, alertTriggered: true };
+      }
+      return item;
+    });
+
+    if (triggeredAlertMsg) {
+      setSyncMessage(triggeredAlertMsg);
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('RendaViva — Alerta de Preço Atingido!', { body: triggeredAlertMsg });
+        } catch {
+          // ignora em navegadores sem suporte
+        }
+      }
+    }
+    return hasChanges ? updated : itemsToCheck;
+  };
+
+  const refreshWatchlistQuotes = async (silent = false) => {
+    if (watchlistItems.length === 0) {
+      if (!silent) {
+        setSyncMessage('Adicione ativos à sua Lista de Interesses para atualizar cotações.');
+        setTimeout(() => setSyncMessage(''), 3500);
+      }
+      return;
+    }
+    if (!silent) setIsRefreshingWatchlist(true);
+    try {
+      const refreshed = await Promise.all(
+        watchlistItems.map(async (item) => {
+          const live = await fetchUniversalAssetQuote({
+            ticker: item.ticker,
+            category: item.category,
+            currency: item.currency,
+            name: item.name,
+            lastDiv: 0,
+            dailyChangePct: item.dailyChangePct || 0
+          });
+          if (live && live.price > 0) {
+            return {
+              ...item,
+              name: live.name || item.name,
+              currentPrice: live.price,
+              dailyChangePct: typeof live.changePct === 'number' ? live.changePct : item.dailyChangePct,
+              updatedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            };
+          }
+          return item;
+        })
+      );
+      const checked = checkWatchlistAlerts(refreshed);
+      setWatchlistItems(checked);
+      if (!silent) {
+        setSyncMessage('Cotações e alertas da Lista de Interesses atualizados!');
+        setTimeout(() => setSyncMessage(''), 3500);
+      }
+    } finally {
+      if (!silent) setIsRefreshingWatchlist(false);
+    }
+  };
+
+  useEffect(() => {
+    if (watchlistItems.length === 0) return;
+    const timer = setInterval(() => {
+      refreshWatchlistQuotes(true);
+    }, 60000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchlistItems.length]);
+
+  const handleAddWatchlistItem = async (e) => {
+    e.preventDefault();
+    const clean = String(watchlistSearchQuery || '').trim().toUpperCase();
+    if (!clean) return;
+
+    if (watchlistItems.some((item) => item.ticker === clean)) {
+      setSyncMessage(`O ativo "${clean}" já está na sua Lista de Interesses.`);
+      setTimeout(() => setSyncMessage(''), 3500);
+      return;
+    }
+
+    if (watchlistItems.length >= 8) {
+      setSyncMessage('Limite máximo de 8 ativos na Lista de Interesses atingido. Remova um ativo para adicionar outro.');
+      setTimeout(() => setSyncMessage(''), 4500);
+      return;
+    }
+
+    setIsAddingWatchlistItem(true);
+    const isUSD = ['Stocks', 'REITs', 'ETF Exterior', 'Time Deposit', 'Bonds'].includes(watchlistSelectedCategory);
+    const currency = isUSD ? 'USD' : 'BRL';
+    const preset = COMP_PRESET_CATALOG.find((p) => p.ticker === clean);
+    const fromPort = assets.find((a) => a.ticker.toUpperCase() === clean);
+
+    let resolvedName = preset?.name || fromPort?.name || clean;
+    let resolvedPrice = fromPort?.currentPrice || 0;
+    let resolvedDayPct = typeof fromPort?.dailyChangePct === 'number' ? fromPort.dailyChangePct : 0;
+
+    try {
+      const live = await fetchUniversalAssetQuote({
+        ticker: clean,
+        category: watchlistSelectedCategory,
+        currency,
+        name: resolvedName,
+        lastDiv: 0,
+        dailyChangePct: resolvedDayPct
+      });
+      if (live && live.price > 0) {
+        resolvedPrice = live.price;
+        resolvedDayPct = typeof live.changePct === 'number' ? live.changePct : resolvedDayPct;
+        if (live.name) resolvedName = live.name;
+      }
+    } catch {
+      // mantém fallback se offline
+    }
+
+    const parsedTarget = parseFlexibleDecimal(watchlistAlertTargetInput);
+    const hasAlert = Number.isFinite(parsedTarget) && parsedTarget > 0;
+
+    const newItem = {
+      id: `watch-${clean}-${Date.now()}`,
+      ticker: clean,
+      name: resolvedName,
+      category: watchlistSelectedCategory,
+      currency,
+      currentPrice: resolvedPrice,
+      dailyChangePct: resolvedDayPct,
+      alertEnabled: hasAlert,
+      alertCondition: watchlistAlertCondition,
+      alertPrice: hasAlert ? Number(parsedTarget.toFixed(2)) : null,
+      alertTriggered: false,
+      updatedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    };
+
+    const nextList = checkWatchlistAlerts([...watchlistItems, newItem]);
+    setWatchlistItems(nextList);
+    setWatchlistSearchQuery('');
+    setWatchlistAlertTargetInput('');
+    setIsAddingWatchlistItem(false);
+    setSyncMessage(`${clean} adicionado à Lista de Interesses (${nextList.length}/8)!`);
+    setTimeout(() => setSyncMessage(''), 3500);
+  };
 
   const [monthlyContribution, setMonthlyContribution] = useState(500);
   const [monthlyContributionInput, setMonthlyContributionInput] = useState('500');
@@ -4176,6 +4360,7 @@ export default function App() {
               { id: 'simulator', label: 'Simulador de FIIs', icon: Calculator, badge: !isPro && 'Pro' },
               { id: 'valuation', label: 'Análise de Ações', icon: Search, badge: !isPro && 'Pro' },
               { id: 'comparison', label: 'Comparação', icon: Activity, badge: !isPro && 'Pro' },
+              { id: 'watchlist', label: 'Lista de Interesses', icon: Bell },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' },
               ...(isAdminUser ? [{ id: 'admin', label: 'Clientes (Admin)', icon: Users }] : [])
             ].map((tab) => {
@@ -7040,6 +7225,303 @@ export default function App() {
                 </>
               );
             })()}
+          </div>
+        )}
+
+        {/* TAB LISTA DE INTERESSES (WATCHLIST ATÉ 8 ATIVOS + ALERTAS DE PREÇO MAIOR/MENOR) */}
+        {activeTab === 'watchlist' && (
+          <div className="space-y-6">
+            {/* Cabeçalho + Contador de Vagas (até 8 ativos) + Botão Atualizar + Permissão de Notificação */}
+            <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 sm:p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/30 flex items-center justify-center shrink-0">
+                    <Bell className="w-5 h-5 text-[#FF6B00]" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base sm:text-lg font-bold text-white">
+                        Lista de Interesses & Alertas de Preço
+                      </h2>
+                      <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30">
+                        {watchlistItems.length}/8 ativos
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-400">
+                      Salve até 8 ativos no radar, acompanhe a variação diária e receba avisos quando o preço ficar maior ou menor que seu alvo
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={requestPushNotificationPermission}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                    title="Ativar notificações do navegador para alertas de preço"
+                  >
+                    <Bell className="w-3.5 h-3.5 text-[#FF6B00]" />
+                    <span>Ativar Avisos</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isRefreshingWatchlist || watchlistItems.length === 0}
+                    onClick={() => refreshWatchlistQuotes(false)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-xs font-bold text-[#FF6B00] cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingWatchlist ? 'animate-spin' : ''}`} />
+                    <span>{isRefreshingWatchlist ? 'Atualizando...' : 'Atualizar Cotações'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Formulário para Adicionar Ativo + Alerta Opcional */}
+              <form onSubmit={handleAddWatchlistItem} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Classe</label>
+                  <select
+                    value={watchlistSelectedCategory}
+                    onChange={(e) => setWatchlistSelectedCategory(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    {ASSET_CATEGORIES.filter((c) => !FIXED_INCOME_CATEGORIES.includes(c)).map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Ticker do Ativo *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={watchlistItems.length >= 8}
+                    value={watchlistSearchQuery}
+                    onChange={(e) => setWatchlistSearchQuery(e.target.value.toUpperCase())}
+                    placeholder="Ex: BBAS3, MXRF11, AAPL"
+                    className="w-full bg-[#0F1115] border border-zinc-700 focus:border-[#FF6B00] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white uppercase focus:outline-none disabled:opacity-50"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Condição Alerta</label>
+                  <select
+                    value={watchlistAlertCondition}
+                    onChange={(e) => setWatchlistAlertCondition(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-2.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    <option value="below">Menor ou igual (≤)</option>
+                    <option value="above">Maior ou igual (≥)</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] text-zinc-400 mb-1">Preço Alvo (Opcional)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={watchlistAlertTargetInput}
+                    onChange={(e) => setWatchlistAlertTargetInput(e.target.value.replace(/[^0-9.,]/g, ''))}
+                    placeholder="Ex: 24,50"
+                    className="w-full bg-[#0F1115] border border-zinc-700 focus:border-[#FF6B00] rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 flex items-end">
+                  <button
+                    type="submit"
+                    disabled={isAddingWatchlistItem || watchlistItems.length >= 8}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs sm:text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>{isAddingWatchlistItem ? 'Buscando...' : 'Adicionar'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Cards dos Ativos Monitorados na Lista de Interesses */}
+            {watchlistItems.length === 0 ? (
+              <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-10 text-center space-y-2">
+                <Bell className="w-8 h-8 text-zinc-600 mx-auto" />
+                <h3 className="text-sm font-bold text-white">Sua Lista de Interesses está vazia</h3>
+                <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                  Escolha até 8 ativos acima para acompanhar a variação diária e configurar alertas de preço maior ou menor. Eles ficam salvos automaticamente até você remover ou alterar.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {watchlistItems.map((item) => {
+                  const dayVar = typeof item.dailyChangePct === 'number' ? item.dailyChangePct : 0;
+                  const currSymbol = item.currency === 'USD' ? 'US$' : 'R$';
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`bg-[#161920] rounded-2xl p-5 border transition-all space-y-4 ${
+                        item.alertTriggered
+                          ? 'border-emerald-500 ring-2 ring-emerald-500/20'
+                          : 'border-zinc-800/90 hover:border-zinc-700'
+                      }`}
+                    >
+                      {/* Topo do Card: Ticker, Nome, Classe, Cotação, Variação Diária e Remover */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-base font-extrabold text-white">{item.ticker}</span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">
+                              {item.category}
+                            </span>
+                            {item.alertTriggered && (
+                              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 animate-pulse">
+                                Alerta Atingido!
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-zinc-400 truncate mt-0.5">{item.name}</p>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="text-right">
+                            <div className="text-base font-extrabold text-white tabular-nums">
+                              {item.currentPrice > 0
+                                ? formatCurrency(item.currentPrice, item.currency)
+                                : 'Cotação pendente'}
+                            </div>
+                            <div
+                              className={`text-xs font-bold tabular-nums inline-flex items-center gap-0.5 ${
+                                dayVar >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                              }`}
+                            >
+                              {dayVar >= 0 ? (
+                                <TrendingUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <TrendingDown className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {dayVar >= 0 ? '+' : ''}
+                                {dayVar.toFixed(2)}% hoje
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWatchlistItems((prev) => prev.filter((w) => w.id !== item.id))
+                            }
+                            className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 transition-colors cursor-pointer"
+                            title={`Remover ${item.ticker} da Lista de Interesses`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Painel de Configuração Inline do Alerta de Preço (Maior ou Menor) */}
+                      <div className="bg-zinc-900/80 border border-zinc-800/80 rounded-xl p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                            <Bell className="w-3.5 h-3.5 text-[#FF6B00]" />
+                            Alerta de Preço Alvo
+                          </span>
+
+                          <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(item.alertEnabled)}
+                              onChange={(e) => {
+                                const enabled = e.target.checked;
+                                setWatchlistItems((prev) =>
+                                  checkWatchlistAlerts(
+                                    prev.map((w) =>
+                                      w.id === item.id
+                                        ? { ...w, alertEnabled: enabled, alertTriggered: false }
+                                        : w
+                                    )
+                                  )
+                                );
+                              }}
+                              className="accent-[#FF6B00] w-3.5 h-3.5 cursor-pointer"
+                            />
+                            <span>{item.alertEnabled ? 'Ativo' : 'Desativado'}</span>
+                          </label>
+                        </div>
+
+                        <div className="grid grid-cols-12 gap-2">
+                          <select
+                            value={item.alertCondition || 'below'}
+                            onChange={(e) => {
+                              const nextCond = e.target.value;
+                              setWatchlistItems((prev) =>
+                                checkWatchlistAlerts(
+                                  prev.map((w) =>
+                                    w.id === item.id
+                                      ? { ...w, alertCondition: nextCond, alertTriggered: false }
+                                      : w
+                                  )
+                                )
+                              );
+                            }}
+                            className="col-span-6 bg-[#0F1115] border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF6B00]"
+                          >
+                            <option value="below">Avisar se ≤ (Menor/Igual)</option>
+                            <option value="above">Avisar se ≥ (Maior/Igual)</option>
+                          </select>
+
+                          <div className="col-span-6 relative">
+                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-zinc-400 pointer-events-none">
+                              {currSymbol}
+                            </span>
+                            <input
+                              type="number"
+                              step="any"
+                              placeholder="Preço alvo"
+                              value={item.alertPrice ?? ''}
+                              onChange={(e) => {
+                                const rawVal = e.target.value;
+                                const numVal = rawVal === '' ? null : parseFloat(rawVal);
+                                setWatchlistItems((prev) =>
+                                  checkWatchlistAlerts(
+                                    prev.map((w) =>
+                                      w.id === item.id
+                                        ? {
+                                            ...w,
+                                            alertPrice: Number.isFinite(numVal) ? numVal : null,
+                                            alertEnabled: Number.isFinite(numVal) && numVal > 0 ? true : w.alertEnabled,
+                                            alertTriggered: false
+                                          }
+                                        : w
+                                    )
+                                  )
+                                );
+                              }}
+                              className="w-full bg-[#0F1115] border border-zinc-700 focus:border-[#FF6B00] rounded-lg pl-9 pr-2.5 py-1.5 text-xs font-bold text-white focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {item.alertEnabled && item.alertPrice > 0 && (
+                          <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-0.5">
+                            <span>
+                              Alvo:{' '}
+                              <strong className="text-zinc-200">
+                                {item.alertCondition === 'below' ? '≤' : '≥'}{' '}
+                                {formatCurrency(item.alertPrice, item.currency)}
+                              </strong>
+                            </span>
+                            {item.updatedAt && <span>Atualizado às {item.updatedAt}</span>}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
