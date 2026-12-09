@@ -544,16 +544,57 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=35', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=35', '192x192');
-    ensureLink('icon', '/icon-192.png?v=35', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=35');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=36', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=36', '192x192');
+    ensureLink('icon', '/icon-192.png?v=36', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=36');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
     ensureMeta('theme-color', '#0F1115');
   }, []);
 
+
+
+  // Evita auto-zoom do iOS Safari ao focar inputs/selects e restaura o enquadramento ao sair do campo
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) {
+      vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0');
+    }
+
+    const styleId = 'rendaviva-ios-no-zoom-style';
+    if (!document.getElementById(styleId)) {
+      const styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      styleEl.textContent = `
+        @media (max-width: 768px) {
+          input, select, textarea {
+            font-size: 16px !important;
+          }
+        }
+      `;
+      document.head.appendChild(styleEl);
+    }
+
+    const handleFocusOut = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+        setTimeout(() => {
+          if (window.scrollX !== 0) {
+            window.scrollTo({ left: 0, top: window.scrollY, behavior: 'instant' });
+          }
+        }, 50);
+      }
+    };
+
+    document.addEventListener('focusout', handleFocusOut);
+    return () => {
+      document.removeEventListener('focusout', handleFocusOut);
+    };
+  }, []);
 
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [isAppStandalone, setIsAppStandalone] = useState(() => {
