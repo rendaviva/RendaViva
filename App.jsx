@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=34', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=34', '192x192');
-    ensureLink('icon', '/icon-192.png?v=34', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=34');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=35', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=35', '192x192');
+    ensureLink('icon', '/icon-192.png?v=35', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=35');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
