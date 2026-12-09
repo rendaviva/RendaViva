@@ -1500,8 +1500,39 @@ export default function App() {
   const [isAddingWatchlistItem, setIsAddingWatchlistItem] = useState(false);
   const [isRefreshingWatchlist, setIsRefreshingWatchlist] = useState(false);
 
+  const saveWatchlistImmediate = (nextList) => {
+    try {
+      localStorage.setItem('rendaviva_watchlist', JSON.stringify(nextList));
+    } catch {
+      // ignora erro de quota
+    }
+    if (currentUser && isSupabaseConfigured && supabase) {
+      supabase
+        .from('user_portfolios')
+        .upsert(
+          {
+            user_id: currentUser.id,
+            assets,
+            dividends,
+            income_goal: incomeGoal,
+            patrimony_goal: patrimonyGoal,
+            goal_monthly_aporte: goalMonthlyAporte,
+            watchlist: nextList,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id' }
+        )
+        .then(() => {})
+        .catch(() => {});
+    }
+  };
+
   useEffect(() => {
-    localStorage.setItem('rendaviva_watchlist', JSON.stringify(watchlistItems));
+    try {
+      localStorage.setItem('rendaviva_watchlist', JSON.stringify(watchlistItems));
+    } catch {
+      // ignora erro de quota
+    }
   }, [watchlistItems]);
 
   const checkWatchlistAlerts = (itemsToCheck) => {
@@ -2137,6 +2168,10 @@ export default function App() {
         if (typeof port.goal_monthly_aporte === 'number') {
           setGoalMonthlyAporte(port.goal_monthly_aporte);
           setGoalMonthlyAporteInput(String(port.goal_monthly_aporte));
+        }
+        if (Array.isArray(port.watchlist)) {
+          setWatchlistItems(port.watchlist);
+          localStorage.setItem('rendaviva_watchlist', JSON.stringify(port.watchlist));
         }
       } else {
         // Novo usuário sem carteira salva na nuvem: inicia zerado (100% individual)
@@ -7518,27 +7553,61 @@ export default function App() {
                               {currSymbol}
                             </span>
                             <input
-                              type="number"
-                              step="any"
+                              type="text"
+                              inputMode="decimal"
                               placeholder="Preço alvo"
-                              value={item.alertPrice ?? ''}
+                              value={
+                                item.alertPriceDraft !== undefined
+                                  ? item.alertPriceDraft
+                                  : item.alertPrice !== null && item.alertPrice !== undefined
+                                  ? String(item.alertPrice).replace('.', ',')
+                                  : ''
+                              }
                               onChange={(e) => {
-                                const rawVal = e.target.value;
-                                const numVal = rawVal === '' ? null : parseFloat(rawVal);
-                                setWatchlistItems((prev) =>
-                                  checkWatchlistAlerts(
-                                    prev.map((w) =>
-                                      w.id === item.id
-                                        ? {
-                                            ...w,
-                                            alertPrice: Number.isFinite(numVal) ? numVal : null,
-                                            alertEnabled: Number.isFinite(numVal) && numVal > 0 ? true : w.alertEnabled,
-                                            alertTriggered: false
-                                          }
-                                        : w
-                                    )
-                                  )
-                                );
+                                const cleaned = e.target.value.replace(/[^0-9.,]/g, '');
+                                const parsed = parseFlexibleDecimal(cleaned);
+                                const hasValidPrice = Number.isFinite(parsed) && parsed > 0;
+                                setWatchlistItems((prev) => {
+                                  const next = prev.map((w) =>
+                                    w.id === item.id
+                                      ? {
+                                          ...w,
+                                          alertPriceDraft: cleaned,
+                                          alertPrice: hasValidPrice ? parsed : null,
+                                          alertEnabled: hasValidPrice ? true : w.alertEnabled,
+                                          alertTriggered: false
+                                        }
+                                      : w
+                                  );
+                                  saveWatchlistImmediate(next);
+                                  return next;
+                                });
+                              }}
+                              onBlur={() => {
+                                setWatchlistItems((prev) => {
+                                  const next = prev.map((w) => {
+                                    if (w.id !== item.id) return w;
+                                    const rawDraft =
+                                      w.alertPriceDraft !== undefined
+                                        ? w.alertPriceDraft
+                                        : w.alertPrice !== null && w.alertPrice !== undefined
+                                        ? String(w.alertPrice)
+                                        : '';
+                                    const parsed = parseFlexibleDecimal(rawDraft);
+                                    const hasValidPrice = Number.isFinite(parsed) && parsed > 0;
+                                    return {
+                                      ...w,
+                                      alertPrice: hasValidPrice ? parsed : null,
+                                      alertPriceDraft: hasValidPrice
+                                        ? String(parsed).replace('.', ',')
+                                        : '',
+                                      alertEnabled: hasValidPrice ? true : w.alertEnabled,
+                                      alertTriggered: false
+                                    };
+                                  });
+                                  saveWatchlistImmediate(next);
+                                  return next;
+                                });
                               }}
                               className="w-full bg-[#0F1115] border border-zinc-700 focus:border-[#FF6B00] rounded-lg pl-9 pr-2.5 py-1.5 text-xs font-bold text-white focus:outline-none"
                             />
