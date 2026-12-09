@@ -1,13 +1,8 @@
 {
-  "functions": {
-    "api/**/*.js": {
-      "maxDuration": 10
-    }
-  },
+  "cleanUrls": true,
   "rewrites": [
-    {
-      "source": "/((?!api/|assets/).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/privacidade", "destination": "/privacidade/index.html" },
+    { "source": "/termos", "destination": "/termos/index.html" },
+    { "source": "/((?!api/|privacidade|termos|logo\.png|assets/).*)", "destination": "/index.html" }
   ]
 }
