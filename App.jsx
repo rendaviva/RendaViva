@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=41', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=41', '192x192');
-    ensureLink('icon', '/icon-192.png?v=41', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=41');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=42', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=42', '192x192');
+    ensureLink('icon', '/icon-192.png?v=42', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=42');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
@@ -2674,24 +2674,40 @@ export default function App() {
   };
 
   const handleSignOutClient = async () => {
+    const snap = latestPortfolioRef.current;
+    const activeUid = currentUser?.id;
+    writePortfolioBackupStorage(snap.assets, snap.dividends, activeUid);
+
+    if (activeUid && isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from('user_portfolios').upsert(
+          {
+            user_id: activeUid,
+            assets: snap.assets,
+            dividends: snap.dividends,
+            income_goal: snap.incomeGoal,
+            patrimony_goal: snap.patrimonyGoal,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id' }
+        );
+      } catch {
+        // mantém backup local intacto caso offline
+      }
+    }
+
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut();
     }
     localStorage.removeItem('rendaviva_local_user');
     localStorage.removeItem('rendaviva_local_profile');
-    localStorage.removeItem('rendaviva_assets');
-    localStorage.removeItem('rendaviva_dividends');
     localStorage.removeItem('rendaviva_notified_divs');
-    localStorage.removeItem('rendaviva_portfolio_cleared');
-    setAssets([]);
-    setDividends([]);
-    setPortfolioCleared(true);
     setCurrentUser(null);
     setUserProfile(null);
     setIsPro(false);
     setShowAccountModal(false);
     if (activeTab === 'admin') setActiveTab('overview');
-    setSyncMessage('Você saiu da sua conta com segurança.');
+    setSyncMessage('Você saiu da sua conta com segurança. Sua carteira continua salva!');
     setTimeout(() => setSyncMessage(''), 3500);
   };
 
