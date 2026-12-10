@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=39', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=39', '192x192');
-    ensureLink('icon', '/icon-192.png?v=39', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=39');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=40', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=40', '192x192');
+    ensureLink('icon', '/icon-192.png?v=40', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=40');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
@@ -925,20 +925,36 @@ export default function App() {
   });
 
   const [assets, setAssets] = useState(() => {
-    const saved = localStorage.getItem('rendaviva_assets');
-    if (!saved) return [];
-    const parsed = JSON.parse(saved);
-    return parsed.map((a) => {
-      const t = String(a.ticker || '').toUpperCase();
-      const isCsmg = t === 'CSMG' || t === 'CSMG3';
-      return {
-        ...a,
-        ticker: t === 'CSMG' ? 'CSMG3' : t,
-        currentPrice: isCsmg ? 64.39 : a.currentPrice,
-        category: a.category === 'ETFs' ? 'ETF Exterior' : a.category,
-        dailyChangePct: typeof a.dailyChangePct === 'number' ? a.dailyChangePct : 0.35
-      };
-    });
+    try {
+      let raw = localStorage.getItem('rendaviva_assets');
+      let parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('rendaviva_assets_')) {
+            const candidate = JSON.parse(localStorage.getItem(k) || '[]');
+            if (Array.isArray(candidate) && candidate.length > 0) {
+              parsed = candidate;
+              break;
+            }
+          }
+        }
+      }
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((a) => {
+        const t = String(a.ticker || '').toUpperCase();
+        const isCsmg = t === 'CSMG' || t === 'CSMG3';
+        return {
+          ...a,
+          ticker: t === 'CSMG' ? 'CSMG3' : t,
+          currentPrice: isCsmg ? 64.39 : a.currentPrice,
+          category: a.category === 'ETFs' ? 'ETF Exterior' : a.category,
+          dailyChangePct: typeof a.dailyChangePct === 'number' ? a.dailyChangePct : 0.35
+        };
+      });
+    } catch {
+      return [];
+    }
   });
 
   const [dividends, setDividends] = useState(() => {
@@ -2366,8 +2382,14 @@ export default function App() {
 
   const persistPortfolioToCloud = async (nextAssets, nextDividends = dividends) => {
     try {
-      localStorage.setItem('rendaviva_assets', JSON.stringify(nextAssets));
-      localStorage.setItem('rendaviva_dividends', JSON.stringify(nextDividends));
+      const serializedAssets = JSON.stringify(nextAssets);
+      const serializedDivs = JSON.stringify(nextDividends);
+      localStorage.setItem('rendaviva_assets', serializedAssets);
+      localStorage.setItem('rendaviva_dividends', serializedDivs);
+      if (currentUser?.id) {
+        localStorage.setItem(`rendaviva_assets_${currentUser.id}`, serializedAssets);
+        localStorage.setItem(`rendaviva_dividends_${currentUser.id}`, serializedDivs);
+      }
       if (Array.isArray(nextAssets) && nextAssets.length > 0) {
         localStorage.setItem('rendaviva_portfolio_cleared', 'false');
       }
@@ -2995,7 +3017,7 @@ export default function App() {
     const rawTicker = String(asset.ticker || '').trim().toUpperCase();
     if (!rawTicker || FIXED_INCOME_CATEGORIES.includes(asset.category)) return null;
 
-    // Cripto via Binance
+    // Cripto via Binance + fallback CoinGecko
     if (asset.category === 'Cripto' || rawTicker === 'BTC' || rawTicker === 'ETH' || rawTicker === 'SOL') {
       const pair = rawTicker.endsWith('USDT') ? rawTicker : `${rawTicker}USDT`;
       try {
@@ -3004,6 +3026,27 @@ export default function App() {
           const data = await res.json();
           const p = parseFloat(data?.lastPrice);
           const pct = parseFloat(data?.priceChangePercent);
+          if (!isNaN(p) && p > 0) {
+            return {
+              price: p,
+              changePct: !isNaN(pct) ? Number(pct.toFixed(2)) : asset.dailyChangePct,
+              lastDiv: asset.lastDiv,
+              name: asset.name
+            };
+          }
+        }
+      } catch {
+        // tenta CoinGecko
+      }
+
+      const cgMap = { BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana' };
+      const cgId = cgMap[rawTicker.replace('USDT', '')] || 'bitcoin';
+      try {
+        const cgRes = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(cgId)}&vs_currencies=usd&include_24hr_change=true`);
+        if (cgRes.ok) {
+          const cgData = await cgRes.json();
+          const p = parseFloat(cgData?.[cgId]?.usd);
+          const pct = parseFloat(cgData?.[cgId]?.usd_24h_change);
           if (!isNaN(p) && p > 0) {
             return {
               price: p,
