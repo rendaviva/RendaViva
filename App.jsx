@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=40', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=40', '192x192');
-    ensureLink('icon', '/icon-192.png?v=40', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=40');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=41', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=41', '192x192');
+    ensureLink('icon', '/icon-192.png?v=41', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=41');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
@@ -2252,6 +2252,72 @@ export default function App() {
     localStorage.setItem('rendaviva_portfolio_cleared', String(portfolioCleared));
   }, [portfolioCleared]);
 
+  const writePortfolioBackupStorage = (nextAssets, nextDividends, userId = null) => {
+    try {
+      const safeAssets = Array.isArray(nextAssets) ? nextAssets : [];
+      const safeDivs = Array.isArray(nextDividends) ? nextDividends : [];
+      const aStr = JSON.stringify(safeAssets);
+      const dStr = JSON.stringify(safeDivs);
+      localStorage.setItem('rendaviva_assets', aStr);
+      localStorage.setItem('rendaviva_assets_backup', aStr);
+      localStorage.setItem('rendaviva_dividends', dStr);
+      localStorage.setItem('rendaviva_dividends_backup', dStr);
+      const uid = userId || currentUser?.id;
+      if (uid) {
+        localStorage.setItem(`rendaviva_assets_${uid}`, aStr);
+        localStorage.setItem(`rendaviva_dividends_${uid}`, dStr);
+      }
+      if (safeAssets.length > 0) {
+        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          const prevWin = window.name ? JSON.parse(window.name) : {};
+          if (prevWin && typeof prevWin === 'object') {
+            window.name = JSON.stringify({
+              ...prevWin,
+              rendaviva_assets: safeAssets,
+              rendaviva_dividends: safeDivs
+            });
+          }
+        } catch {
+          // ignora erro de window.name
+        }
+      }
+    } catch {
+      // ignora erro de quota
+    }
+  };
+
+  const readPortfolioBackupStorage = (userId = null) => {
+    try {
+      const uid = userId || currentUser?.id;
+      const candidateKeys = [
+        ...(uid ? [`rendaviva_assets_${uid}`] : []),
+        'rendaviva_assets',
+        'rendaviva_assets_backup'
+      ];
+      for (const key of candidateKeys) {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
+      }
+      if (typeof window !== 'undefined' && window.name) {
+        const winData = JSON.parse(window.name);
+        if (Array.isArray(winData?.rendaviva_assets) && winData.rendaviva_assets.length > 0) {
+          return winData.rendaviva_assets;
+        }
+      }
+    } catch {
+      // ignora erro de leitura
+    }
+    return [];
+  };
+
   const latestPortfolioRef = useRef({
     assets: [],
     dividends: [],
@@ -2308,24 +2374,17 @@ export default function App() {
         .eq('user_id', user.id)
         .maybeSingle();
 
-      let localSavedAssets = [];
-      try {
-        const rawLocal = localStorage.getItem('rendaviva_assets');
-        const parsedLocal = rawLocal ? JSON.parse(rawLocal) : [];
-        if (Array.isArray(parsedLocal)) localSavedAssets = parsedLocal;
-      } catch {
-        localSavedAssets = [];
-      }
+      const localSavedAssets = readPortfolioBackupStorage(user.id);
 
       if (!portErr && port && Array.isArray(port.assets) && port.assets.length > 0) {
         setAssets(port.assets);
         setDividends(Array.isArray(port.dividends) ? port.dividends : []);
         setPortfolioCleared(false);
-        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
-        localStorage.setItem('rendaviva_assets', JSON.stringify(port.assets));
-        if (Array.isArray(port.dividends)) {
-          localStorage.setItem('rendaviva_dividends', JSON.stringify(port.dividends));
-        }
+        writePortfolioBackupStorage(
+          port.assets,
+          Array.isArray(port.dividends) ? port.dividends : [],
+          user.id
+        );
         if (typeof port.income_goal === 'number') setIncomeGoal(port.income_goal);
         if (typeof port.patrimony_goal === 'number') setPatrimonyGoal(port.patrimony_goal);
         if (typeof port.goal_monthly_aporte === 'number') {
@@ -2339,11 +2398,7 @@ export default function App() {
       } else if (localSavedAssets.length > 0) {
         setAssets(localSavedAssets);
         setPortfolioCleared(false);
-        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
-      } else if (!portErr && (!port || !Array.isArray(port.assets) || port.assets.length === 0)) {
-        setAssets([]);
-        setDividends([]);
-        setPortfolioCleared(true);
+        writePortfolioBackupStorage(localSavedAssets, dividends, user.id);
       }
     } catch {
       // mantém dados locais se offline
@@ -2381,21 +2436,7 @@ export default function App() {
   }, []);
 
   const persistPortfolioToCloud = async (nextAssets, nextDividends = dividends) => {
-    try {
-      const serializedAssets = JSON.stringify(nextAssets);
-      const serializedDivs = JSON.stringify(nextDividends);
-      localStorage.setItem('rendaviva_assets', serializedAssets);
-      localStorage.setItem('rendaviva_dividends', serializedDivs);
-      if (currentUser?.id) {
-        localStorage.setItem(`rendaviva_assets_${currentUser.id}`, serializedAssets);
-        localStorage.setItem(`rendaviva_dividends_${currentUser.id}`, serializedDivs);
-      }
-      if (Array.isArray(nextAssets) && nextAssets.length > 0) {
-        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
-      }
-    } catch {
-      // ignora erro de quota
-    }
+    writePortfolioBackupStorage(nextAssets, nextDividends, currentUser?.id);
     if (!currentUser || !isSupabaseConfigured || !supabase) return;
     try {
       setCloudSyncStatus('syncing');
@@ -2437,15 +2478,7 @@ export default function App() {
 
   // Salva alterações da carteira imediatamente no localStorage e sincroniza na nuvem
   useEffect(() => {
-    try {
-      localStorage.setItem('rendaviva_assets', JSON.stringify(assets));
-      localStorage.setItem('rendaviva_dividends', JSON.stringify(dividends));
-      if (assets.length > 0) {
-        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
-      }
-    } catch {
-      // ignora erro de quota
-    }
+    writePortfolioBackupStorage(assets, dividends, currentUser?.id);
     if (!currentUser || !isSupabaseConfigured || !supabase) return;
     persistPortfolioToCloud(assets, dividends);
     // eslint-disable-next-line react-hooks/exhaustive-deps
