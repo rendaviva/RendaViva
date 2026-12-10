@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=36', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=36', '192x192');
-    ensureLink('icon', '/icon-192.png?v=36', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=36');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=37', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=37', '192x192');
+    ensureLink('icon', '/icon-192.png?v=37', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=37');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
@@ -977,6 +977,22 @@ export default function App() {
     lastDiv: '',
     payDay: ''
   });
+
+  const [hideConsolidatedPatrimony, setHideConsolidatedPatrimony] = useState(() => {
+    try {
+      return localStorage.getItem('rendaviva_hide_consolidated_patrimony') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rendaviva_hide_consolidated_patrimony', String(hideConsolidatedPatrimony));
+    } catch {
+      // ignora erro de armazenamento
+    }
+  }, [hideConsolidatedPatrimony]);
 
   const [showPatrimonyAllocation, setShowPatrimonyAllocation] = useState(false);
   const [expandedAllocationCat, setExpandedAllocationCat] = useState(null);
@@ -4634,9 +4650,16 @@ export default function App() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
               {/* Coluna 1: Patrimônio Consolidado + Gaveta de Alocação logo abaixo */}
               <div className={`flex flex-col ${showPatrimonyAllocation ? 'sm:col-span-2 lg:col-span-4' : ''}`}>
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setShowPatrimonyAllocation((prev) => !prev)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setShowPatrimonyAllocation((prev) => !prev);
+                    }
+                  }}
                   className={`w-full text-left bg-[#161920] rounded-2xl p-5 shadow-lg shadow-black/20 transition-all cursor-pointer border ${
                     showPatrimonyAllocation
                       ? 'border-[#FF6B00] ring-2 ring-[#FF6B00]/20 rounded-b-none border-b-0'
@@ -4647,6 +4670,22 @@ export default function App() {
                   <div className="flex items-center justify-between text-zinc-400 text-xs font-medium mb-2">
                     <span>PATRIMÔNIO CONSOLIDADO</span>
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHideConsolidatedPatrimony((prev) => !prev);
+                        }}
+                        className="p-1.5 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-300 hover:text-[#FF6B00] transition-colors cursor-pointer"
+                        title={hideConsolidatedPatrimony ? 'Mostrar valores do patrimônio consolidado' : 'Esconder valores do patrimônio consolidado'}
+                        aria-label={hideConsolidatedPatrimony ? 'Mostrar patrimônio consolidado' : 'Esconder patrimônio consolidado'}
+                      >
+                        {hideConsolidatedPatrimony ? (
+                          <EyeOff className="w-3.5 h-3.5 text-[#FF6B00]" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5 text-zinc-300" />
+                        )}
+                      </button>
                       <Wallet className="w-4 h-4 text-[#FF6B00]" />
                       <ChevronDown
                         className={`w-4 h-4 text-[#FF6B00] transition-transform duration-300 ${
@@ -4655,14 +4694,18 @@ export default function App() {
                       />
                     </div>
                   </div>
-                  <div className="text-2xl font-bold text-white">{formatBRL(metrics.totalMarketBRL)}</div>
+                  <div className="text-2xl font-bold text-white tabular-nums">
+                    {hideConsolidatedPatrimony ? '••••••' : formatBRL(metrics.totalMarketBRL)}
+                  </div>
                   <div className="mt-2 flex items-center justify-between gap-1.5 text-xs">
                     <div className="flex items-center gap-1.5">
                       <span className={`inline-flex items-center font-semibold ${metrics.gainBRL >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                         <ArrowUpRight className="w-3.5 h-3.5" />
-                        {metrics.gainPct >= 0 ? '+' : ''}{metrics.gainPct.toFixed(2)}%
+                        {hideConsolidatedPatrimony ? '•••%' : `${metrics.gainPct >= 0 ? '+' : ''}${metrics.gainPct.toFixed(2)}%`}
                       </span>
-                      <span className="text-zinc-500">({formatBRL(metrics.gainBRL)})</span>
+                      <span className="text-zinc-500">
+                        ({hideConsolidatedPatrimony ? '••••' : formatBRL(metrics.gainBRL)})
+                      </span>
                     </div>
                     <span className="text-[10px] font-semibold text-[#FF6B00]">
                       {showPatrimonyAllocation ? 'Ocultar Alocação' : 'Ver Alocação'}
@@ -4677,7 +4720,7 @@ export default function App() {
                         <span role="img" aria-label="Bandeira do Brasil">🇧🇷</span>
                       </span>
                       <span className="font-bold text-white tabular-nums">
-                        {formatBRL(metrics.totalBRLOnly)}
+                        {hideConsolidatedPatrimony ? '••••••' : formatBRL(metrics.totalBRLOnly)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -4686,7 +4729,7 @@ export default function App() {
                         <span role="img" aria-label="Bandeira dos EUA">🇺🇸</span>
                       </span>
                       <span className="font-bold text-[#FF6B00] tabular-nums">
-                        {formatCurrency(metrics.totalUSDOnly, 'USD')}
+                        {hideConsolidatedPatrimony ? '••••••' : formatCurrency(metrics.totalUSDOnly, 'USD')}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -4695,11 +4738,11 @@ export default function App() {
                         <Bitcoin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       </span>
                       <span className="font-bold text-amber-400 tabular-nums">
-                        {formatBRL(metrics.totalCryptoBRL)}
+                        {hideConsolidatedPatrimony ? '••••••' : formatBRL(metrics.totalCryptoBRL)}
                       </span>
                     </div>
                   </div>
-                </button>
+                </div>
 
                 {/* PAINEL DESLIZANTE DE ALOCAÇÃO COLADO LOGO ABAIXO DO PATRIMÔNIO CONSOLIDADO */}
                 <div
