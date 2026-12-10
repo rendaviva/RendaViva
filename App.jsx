@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=38', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=38', '192x192');
-    ensureLink('icon', '/icon-192.png?v=38', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=38');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=39', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=39', '192x192');
+    ensureLink('icon', '/icon-192.png?v=39', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=39');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
@@ -2236,6 +2236,26 @@ export default function App() {
     localStorage.setItem('rendaviva_portfolio_cleared', String(portfolioCleared));
   }, [portfolioCleared]);
 
+  const latestPortfolioRef = useRef({
+    assets: [],
+    dividends: [],
+    incomeGoal,
+    patrimonyGoal,
+    goalMonthlyAporte,
+    user: null
+  });
+
+  useEffect(() => {
+    latestPortfolioRef.current = {
+      assets,
+      dividends,
+      incomeGoal,
+      patrimonyGoal,
+      goalMonthlyAporte,
+      user: currentUser
+    };
+  }, [assets, dividends, incomeGoal, patrimonyGoal, goalMonthlyAporte, currentUser]);
+
   // Carrega perfil e carteira da nuvem quando o cliente entra
   const loadCloudUserData = async (user) => {
     if (!user || !isSupabaseConfigured || !supabase) return;
@@ -2266,28 +2286,45 @@ export default function App() {
         }));
       }
 
-      const { data: port } = await supabase
+      const { data: port, error: portErr } = await supabase
         .from('user_portfolios')
         .select('*')
         .eq('user_id', user.id)
         .maybeSingle();
 
-      if (port) {
-        setAssets(Array.isArray(port.assets) ? port.assets : []);
+      let localSavedAssets = [];
+      try {
+        const rawLocal = localStorage.getItem('rendaviva_assets');
+        const parsedLocal = rawLocal ? JSON.parse(rawLocal) : [];
+        if (Array.isArray(parsedLocal)) localSavedAssets = parsedLocal;
+      } catch {
+        localSavedAssets = [];
+      }
+
+      if (!portErr && port && Array.isArray(port.assets) && port.assets.length > 0) {
+        setAssets(port.assets);
         setDividends(Array.isArray(port.dividends) ? port.dividends : []);
-        setPortfolioCleared(!Array.isArray(port.assets) || port.assets.length === 0);
+        setPortfolioCleared(false);
+        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
+        localStorage.setItem('rendaviva_assets', JSON.stringify(port.assets));
+        if (Array.isArray(port.dividends)) {
+          localStorage.setItem('rendaviva_dividends', JSON.stringify(port.dividends));
+        }
         if (typeof port.income_goal === 'number') setIncomeGoal(port.income_goal);
         if (typeof port.patrimony_goal === 'number') setPatrimonyGoal(port.patrimony_goal);
         if (typeof port.goal_monthly_aporte === 'number') {
           setGoalMonthlyAporte(port.goal_monthly_aporte);
           setGoalMonthlyAporteInput(String(port.goal_monthly_aporte));
         }
-        if (Array.isArray(port.watchlist)) {
+        if (Array.isArray(port.watchlist) && port.watchlist.length > 0) {
           setWatchlistItems(port.watchlist);
           localStorage.setItem('rendaviva_watchlist', JSON.stringify(port.watchlist));
         }
-      } else {
-        // Novo usuário sem carteira salva na nuvem: inicia zerado (100% individual)
+      } else if (localSavedAssets.length > 0) {
+        setAssets(localSavedAssets);
+        setPortfolioCleared(false);
+        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
+      } else if (!portErr && (!port || !Array.isArray(port.assets) || port.assets.length === 0)) {
         setAssets([]);
         setDividends([]);
         setPortfolioCleared(true);
@@ -2328,38 +2365,115 @@ export default function App() {
   }, []);
 
   const persistPortfolioToCloud = async (nextAssets, nextDividends = dividends) => {
-    localStorage.setItem('rendaviva_assets', JSON.stringify(nextAssets));
-    localStorage.setItem('rendaviva_dividends', JSON.stringify(nextDividends));
+    try {
+      localStorage.setItem('rendaviva_assets', JSON.stringify(nextAssets));
+      localStorage.setItem('rendaviva_dividends', JSON.stringify(nextDividends));
+      if (Array.isArray(nextAssets) && nextAssets.length > 0) {
+        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
+      }
+    } catch {
+      // ignora erro de quota
+    }
     if (!currentUser || !isSupabaseConfigured || !supabase) return;
     try {
       setCloudSyncStatus('syncing');
-      await supabase.from('user_portfolios').upsert(
-        {
+      const fullPayload = {
+        user_id: currentUser.id,
+        assets: nextAssets,
+        dividends: nextDividends,
+        income_goal: incomeGoal,
+        patrimony_goal: patrimonyGoal,
+        goal_monthly_aporte: goalMonthlyAporte,
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await supabase
+        .from('user_portfolios')
+        .upsert(fullPayload, { onConflict: 'user_id' });
+
+      if (error) {
+        const fallbackPayload = {
           user_id: currentUser.id,
           assets: nextAssets,
           dividends: nextDividends,
           income_goal: incomeGoal,
           patrimony_goal: patrimonyGoal,
-          goal_monthly_aporte: goalMonthlyAporte,
           updated_at: new Date().toISOString()
-        },
-        { onConflict: 'user_id' }
-      );
+        };
+        const { error: fallbackErr } = await supabase
+          .from('user_portfolios')
+          .upsert(fallbackPayload, { onConflict: 'user_id' });
+        if (fallbackErr) {
+          setCloudSyncStatus('idle');
+          return;
+        }
+      }
       setCloudSyncStatus('saved');
     } catch {
       setCloudSyncStatus('idle');
     }
   };
 
-  // Salva alterações da carteira automaticamente no Supabase para clientes logados
+  // Salva alterações da carteira imediatamente no localStorage e sincroniza na nuvem
   useEffect(() => {
+    try {
+      localStorage.setItem('rendaviva_assets', JSON.stringify(assets));
+      localStorage.setItem('rendaviva_dividends', JSON.stringify(dividends));
+      if (assets.length > 0) {
+        localStorage.setItem('rendaviva_portfolio_cleared', 'false');
+      }
+    } catch {
+      // ignora erro de quota
+    }
     if (!currentUser || !isSupabaseConfigured || !supabase) return;
-    const timer = setTimeout(() => {
-      persistPortfolioToCloud(assets, dividends);
-    }, 500);
-    return () => clearTimeout(timer);
+    persistPortfolioToCloud(assets, dividends);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, assets, dividends, incomeGoal, patrimonyGoal, goalMonthlyAporte]);
+
+  // Garante gravação local e na nuvem quando o usuário sai do app ou troca de aba no celular
+  useEffect(() => {
+    const flushOnLeave = () => {
+      const snap = latestPortfolioRef.current;
+      try {
+        localStorage.setItem('rendaviva_assets', JSON.stringify(snap.assets));
+        localStorage.setItem('rendaviva_dividends', JSON.stringify(snap.dividends));
+        if (Array.isArray(snap.assets) && snap.assets.length > 0) {
+          localStorage.setItem('rendaviva_portfolio_cleared', 'false');
+        }
+      } catch {
+        // ignora erro de quota
+      }
+      if (snap.user && isSupabaseConfigured && supabase) {
+        supabase
+          .from('user_portfolios')
+          .upsert(
+            {
+              user_id: snap.user.id,
+              assets: snap.assets,
+              dividends: snap.dividends,
+              income_goal: snap.incomeGoal,
+              patrimony_goal: snap.patrimonyGoal,
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: 'user_id' }
+          )
+          .then(() => {})
+          .catch(() => {});
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushOnLeave();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', flushOnLeave);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', flushOnLeave);
+    };
+  }, []);
 
   // Polling automático de aprovação do Pix Mercado Pago quando o QR Code está aberto
   useEffect(() => {
