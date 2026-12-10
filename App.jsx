@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=42', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=42', '192x192');
-    ensureLink('icon', '/icon-192.png?v=42', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=42');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=43', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=43', '192x192');
+    ensureLink('icon', '/icon-192.png?v=43', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=43');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
@@ -2673,32 +2673,12 @@ export default function App() {
     setTimeout(() => setSyncMessage(''), 5500);
   };
 
-  const handleSignOutClient = async () => {
+  const handleSignOutClient = () => {
     const snap = latestPortfolioRef.current;
     const activeUid = currentUser?.id;
     writePortfolioBackupStorage(snap.assets, snap.dividends, activeUid);
 
-    if (activeUid && isSupabaseConfigured && supabase) {
-      try {
-        await supabase.from('user_portfolios').upsert(
-          {
-            user_id: activeUid,
-            assets: snap.assets,
-            dividends: snap.dividends,
-            income_goal: snap.incomeGoal,
-            patrimony_goal: snap.patrimonyGoal,
-            updated_at: new Date().toISOString()
-          },
-          { onConflict: 'user_id' }
-        );
-      } catch {
-        // mantém backup local intacto caso offline
-      }
-    }
-
-    if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
-    }
+    // Atualiza a interface imediatamente sem aguardar chamadas de rede externas
     localStorage.removeItem('rendaviva_local_user');
     localStorage.removeItem('rendaviva_local_profile');
     localStorage.removeItem('rendaviva_notified_divs');
@@ -2709,6 +2689,29 @@ export default function App() {
     if (activeTab === 'admin') setActiveTab('overview');
     setSyncMessage('Você saiu da sua conta com segurança. Sua carteira continua salva!');
     setTimeout(() => setSyncMessage(''), 3500);
+
+    // Sincroniza e encerra sessão no Supabase em segundo plano
+    if (isSupabaseConfigured && supabase) {
+      const cloudPromise = activeUid
+        ? supabase.from('user_portfolios').upsert(
+            {
+              user_id: activeUid,
+              assets: snap.assets,
+              dividends: snap.dividends,
+              income_goal: snap.incomeGoal,
+              patrimony_goal: snap.patrimonyGoal,
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: 'user_id' }
+          )
+        : Promise.resolve();
+
+      Promise.resolve(cloudPromise)
+        .catch(() => {})
+        .finally(() => {
+          supabase.auth.signOut().catch(() => {});
+        });
+    }
   };
 
   const handleSaveAccountProfile = async (e) => {
