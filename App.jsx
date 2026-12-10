@@ -544,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=37', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=37', '192x192');
-    ensureLink('icon', '/icon-192.png?v=37', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=37');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=38', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=38', '192x192');
+    ensureLink('icon', '/icon-192.png?v=38', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=38');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaViva');
@@ -1730,6 +1730,10 @@ export default function App() {
 
   const handleAddWatchlistItem = async (e) => {
     e.preventDefault();
+    if (!isPro) {
+      setShowPlanModal(true);
+      return;
+    }
     const clean = String(watchlistSearchQuery || '').trim().toUpperCase();
     if (!clean) return;
 
@@ -4504,7 +4508,7 @@ export default function App() {
               { id: 'simulator', label: 'Simulador de FIIs', icon: Calculator, badge: !isPro && 'Pro' },
               { id: 'valuation', label: 'Análise de Ações', icon: Search, badge: !isPro && 'Pro' },
               { id: 'comparison', label: 'Comparação', icon: Activity, badge: !isPro && 'Pro' },
-              { id: 'watchlist', label: 'Lista de Interesses', icon: Bell },
+              { id: 'watchlist', label: 'Lista de Interesses', icon: Bell, badge: !isPro && 'Pro' },
               { id: 'irpf', label: 'Imposto de Renda', icon: FileText, badge: !isPro && 'Pro' },
               ...(isAdminUser ? [{ id: 'admin', label: 'Clientes (Admin)', icon: Users }] : [])
             ].map((tab) => {
@@ -7399,9 +7403,10 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB LISTA DE INTERESSES (WATCHLIST ATÉ 8 ATIVOS + ALERTAS DE PREÇO MAIOR/MENOR) */}
+        {/* TAB LISTA DE INTERESSES (WATCHLIST ATÉ 8 ATIVOS + ALERTAS DE PREÇO MAIOR/MENOR — EXCLUSIVO PRO) */}
         {activeTab === 'watchlist' && (
-          <div className="space-y-6">
+          <div className="space-y-6 relative min-h-[540px]">
+            {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
             {/* Cabeçalho + Contador de Vagas (até 8 ativos) + Botão Atualizar + Permissão de Notificação */}
             <div className="bg-[#161920] border border-zinc-800/80 rounded-2xl p-5 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
