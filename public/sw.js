@@ -1,5 +1,13 @@
-const CACHE_NAME = 'rendaviva-pwa-v14';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icon-192.svg', '/icon-512.svg'];
+const CACHE_NAME = 'rendameta-pwa-v15';
+const APP_SHELL = [
+  '/',
+  '/manifest.json',
+  '/manifest.webmanifest',
+  '/logo.png',
+  '/icon-180.png',
+  '/icon-192.png',
+  '/icon-512.png'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -22,12 +30,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Nunca cacheia rotas de API (/api/*) nem chamadas externas de cotações/auth
+  // Nunca cacheia rotas de API nem chamadas externas de cotações/auth.
   if (url.pathname.startsWith('/api/') || url.origin !== self.location.origin) {
     return;
   }
 
-  // Network-first para navegação e assets locais
+  // Network-first para navegação e assets locais.
   event.respondWith(
     fetch(req)
       .then((res) => {
