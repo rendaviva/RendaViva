@@ -173,7 +173,7 @@ const INITIAL_BENCHMARKS = [
   { id: 'btc', name: 'BTC', label: 'Bitcoin', changePct: 1.92 },
 ];
 
-function RendaVivaLogo({ isPro }) {
+function RendaMetaLogo({ isPro }) {
   return (
     <div className="flex items-center gap-3">
       <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF6B00] to-[#FF944D] p-[1px] shadow-lg shadow-[#FF6B00]/20 shrink-0">
@@ -189,7 +189,7 @@ function RendaVivaLogo({ isPro }) {
       <div>
         <div className="flex items-center gap-1.5">
           <span className="text-xl font-bold tracking-tight text-white">
-            Renda<span className="text-[#FF6B00]">Viva</span>
+            Renda<span className="text-[#FF6B00]">Meta</span>
           </span>
           <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border transition-all duration-300 ${
             isPro 
@@ -454,7 +454,7 @@ function PaywallOverlay({ onUnlock, price = 'R$ 19,90' }) {
       <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#FF6B00] px-2 py-0.5 bg-[#FF6B00]/10 rounded border border-[#FF6B00]/20 mb-2">
         Aba Exclusiva Pro
       </span>
-      <h3 className="text-lg font-bold text-white mb-1.5">Desbloqueie o RendaViva Pro</h3>
+      <h3 className="text-lg font-bold text-white mb-1.5">Desbloqueie o RendaMeta Pro</h3>
       <p className="text-xs text-zinc-300 max-w-sm leading-relaxed mb-4">
         Acesse o detalhamento histórico completo, relatórios automatizados, imposto de renda simplificado, atualização inteligente de cotações e mais.
       </p>
@@ -490,7 +490,7 @@ class AppErrorBoundary extends React.Component {
       return (
         <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex items-center justify-center p-6">
           <div className="max-w-md w-full bg-[#161920] border border-zinc-800 rounded-2xl p-6 text-center space-y-4">
-            <h2 className="text-lg font-bold text-white">Atualização do RendaViva</h2>
+            <h2 className="text-lg font-bold text-white">Atualização do RendaMeta</h2>
             <p className="text-xs text-zinc-400">
               Ocorreu uma falha temporária ao carregar a tela ({this.state.errorMsg}). Clique abaixo para recarregar.
             </p>
@@ -544,13 +544,13 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=43', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=43', '192x192');
-    ensureLink('icon', '/icon-192.png?v=43', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=43');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=44', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=44', '192x192');
+    ensureLink('icon', '/icon-192.png?v=44', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=44');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
-    ensureMeta('apple-mobile-web-app-title', 'RendaViva');
+    ensureMeta('apple-mobile-web-app-title', 'RendaMeta');
     ensureMeta('theme-color', '#0F1115');
   }, []);
 
@@ -656,7 +656,7 @@ export default function App() {
     {
       tab: 'overview',
       badge: 'Passo 1 de 8 • Visão Geral',
-      title: 'Bem-vindo ao RendaViva!',
+      title: 'Bem-vindo ao RendaMeta!',
       description:
         'Aqui você acompanha seu Patrimônio Consolidado (Brasil, Exterior e Cripto), a Renda Passiva Mensal estimada, seu Yield on Cost e a evolução dos proventos.',
       tip: 'Toque no card de Patrimônio Consolidado para abrir o gráfico de alocação ou em Proventos do Mês para ver os próximos pagamentos.'
@@ -715,7 +715,7 @@ export default function App() {
       title: 'Imposto de Renda e App no Celular',
       description:
         'Na aba Imposto de Renda você encontra os totais separados por ficha e textos prontos de Bens e Direitos com botão de copiar com um toque.',
-      tip: 'Para usar em tela cheia como aplicativo, adicione o RendaViva à Tela de Início pelo navegador do seu iPhone ou Android.'
+      tip: 'Para usar em tela cheia como aplicativo, adicione o RendaMeta à Tela de Início pelo navegador do seu iPhone ou Android.'
     }
   ];
 
@@ -1682,7 +1682,7 @@ export default function App() {
       setSyncMessage(msg);
       if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
         try {
-          new Notification('RendaViva — Alerta de Preço Atingido!', { body: msg });
+          new Notification('RendaMeta — Alerta de Preço Atingido!', { body: msg });
         } catch {
           // ignora em navegadores sem suporte
         }
@@ -2543,7 +2543,7 @@ export default function App() {
             setPixCheckoutData(null);
             setShowPlanModal(false);
             if (currentUser) loadCloudUserData(currentUser);
-            setSyncMessage('Pagamento Pix aprovado! Seu plano RendaViva Pro foi liberado automaticamente.');
+            setSyncMessage('Pagamento Pix aprovado! Seu plano RendaMeta Pro foi liberado automaticamente.');
             setTimeout(() => setSyncMessage(''), 7000);
           }
         }
@@ -2852,7 +2852,7 @@ export default function App() {
           ? 'Bônus Mentoria (5 Meses)'
           : userProfile?.payment_provider === 'manual_admin'
           ? 'Liberação Admin'
-          : 'RendaViva Pro'
+          : 'RendaMeta Pro'
     };
   }, [isPro, userProfile]);
 
@@ -3303,7 +3303,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id, assets.length]);
 
-  // Integração B3 (RendaViva: cotações + proventos + endpoint oficial /api/b3/sync) — Exclusivo para assinantes Pro
+  // Integração B3 (RendaMeta: cotações + proventos + endpoint oficial /api/b3/sync) — Exclusivo para assinantes Pro
   const syncB3Quotes = async () => {
     if (!isPro) {
       setShowPlanModal(true);
@@ -3531,7 +3531,7 @@ export default function App() {
 
       if (updatedCount > 0 || updatedMap['BTC']) {
         setSyncMessage(
-          `RendaViva B3 sincronizada (${updatedCount} ativo(s) e ${dividendsSynced} provento(s) atualizado(s))!`
+          `RendaMeta B3 sincronizada (${updatedCount} ativo(s) e ${dividendsSynced} provento(s) atualizado(s))!`
         );
       } else {
         setSyncMessage('Não foi possível obter dados da B3 agora. Tente novamente em instantes.');
@@ -3547,7 +3547,7 @@ export default function App() {
   // Backup JSON
   const exportBackupJSON = () => {
     const payload = {
-      app: 'RendaViva',
+      app: 'RendaMeta',
       exportedAt: new Date().toISOString(),
       usdRate,
       incomeGoal,
@@ -3982,7 +3982,7 @@ export default function App() {
 
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       try {
-        new Notification('RendaViva — Dividendo na Conta!', {
+        new Notification('RendaMeta — Dividendo na Conta!', {
           body: msg
         });
       } catch {
@@ -4264,7 +4264,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#0F1115] text-zinc-100 font-sans selection:bg-[#FF6B00] selection:text-white flex flex-col justify-between px-4 py-8">
         <div className="max-w-5xl w-full mx-auto flex items-center justify-between">
-          <RendaVivaLogo isPro={false} />
+          <RendaMetaLogo isPro={false} />
           <span className="text-[11px] font-semibold text-zinc-400 bg-[#161920] border border-zinc-800 px-3 py-1.5 rounded-xl">
             Acesso Exclusivo para Cadastrados
           </span>
@@ -4432,7 +4432,7 @@ export default function App() {
         </div>
 
         <footer className="max-w-5xl w-full mx-auto text-center text-xs text-zinc-500">
-          RendaViva — Desenvolvido por <strong className="text-zinc-300">Marcel Mello</strong>{' '}
+          RendaMeta — Desenvolvido por <strong className="text-zinc-300">Marcel Mello</strong>{' '}
           <a
             href="https://instagram.com/dentistaeinvestidor"
             target="_blank"
@@ -4452,7 +4452,7 @@ export default function App() {
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-[#0F1115]/95 backdrop-blur-md border-b border-zinc-800/80 pt-3.5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <RendaVivaLogo isPro={isPro} />
+          <RendaMetaLogo isPro={isPro} />
 
           {/* Ações Rápidas: Conta do Cliente, Plano Pro, B3 & Índices */}
           <div className="flex items-center gap-2 flex-wrap">
@@ -4542,14 +4542,14 @@ export default function App() {
                 setShowB3OfficialModal(true);
               }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-xs font-semibold text-[#FF6B00] transition-colors cursor-pointer"
-              title={isPro ? 'Gerenciar integração oficial com a Área do Investidor B3' : 'Recurso exclusivo RendaViva Pro'}
+              title={isPro ? 'Gerenciar integração oficial com a Área do Investidor B3' : 'Recurso exclusivo RendaMeta Pro'}
             >
               {isPro ? (
                 <Building className="w-3.5 h-3.5" />
               ) : (
                 <Lock className="w-3.5 h-3.5" />
               )}
-              <span>{b3Connection.status === 'connected' && isPro ? 'B3 Conectada' : 'RendaViva B3'}</span>
+              <span>{b3Connection.status === 'connected' && isPro ? 'B3 Conectada' : 'RendaMeta B3'}</span>
               {b3Connection.status === 'connected' && isPro && (
                 <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
               )}
@@ -4567,7 +4567,7 @@ export default function App() {
               type="button"
               onClick={startGuidedTour}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
-              title="Abrir guia passo a passo de como usar o RendaViva"
+              title="Abrir guia passo a passo de como usar o RendaMeta"
             >
               <HelpCircle className="w-3.5 h-3.5 text-[#FF6B00]" />
               <span className="text-[11px]">Tour</span>
@@ -4798,7 +4798,7 @@ export default function App() {
       )}
 
       <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-1">
-        {/* Banner discreto para instalar o RendaViva como App no celular */}
+        {/* Banner discreto para instalar o RendaMeta como App no celular */}
         {!isAppStandalone && showInstallBanner && (
           <div className="mb-5 bg-gradient-to-r from-[#161920] via-[#1B1F28] to-[#161920] border border-[#FF6B00]/35 rounded-2xl px-4 py-3 shadow-lg shadow-black/20">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -4808,7 +4808,7 @@ export default function App() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-white truncate">
-                    Instale o RendaViva na tela inicial do seu celular
+                    Instale o RendaMeta na tela inicial do seu celular
                   </p>
                   <p className="text-[11px] text-zinc-400">
                     Acesso rápido em tela cheia como aplicativo, sem precisar abrir o navegador.
@@ -8291,7 +8291,7 @@ export default function App() {
                   <Users className="w-5 h-5 text-[#FF6B00]" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-white">Gestão de Clientes — RendaViva</h2>
+                  <h2 className="text-base font-bold text-white">Gestão de Clientes — RendaMeta</h2>
                   <p className="text-xs text-zinc-400">
                     Controle de cadastros, assinantes Pro (Pix Mercado Pago / Kiwify) e contas Gratuitas
                   </p>
@@ -8428,7 +8428,7 @@ export default function App() {
       {/* RODAPÉ OFICIAL */}
       <footer className="border-t border-zinc-800/80 bg-[#0B0D10] py-6 px-4 mt-10">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-400">
-          <span>RendaViva — Gestão Inteligente de Patrimônio e Dividendos</span>
+          <span>RendaMeta — Gestão Inteligente de Patrimônio e Dividendos</span>
           <span className="text-zinc-300 font-medium">
             Desenvolvido por <strong className="text-white">Marcel Mello</strong>{' '}
             <a
@@ -8583,7 +8583,7 @@ export default function App() {
                 <X className="w-6 h-6" />
               </button>
               <Zap className="w-11 h-11 text-white fill-current mx-auto mb-2.5" />
-              <h2 className="text-2xl font-extrabold tracking-tight font-sans">Liberar Acesso RendaViva Pro</h2>
+              <h2 className="text-2xl font-extrabold tracking-tight font-sans">Liberar Acesso RendaMeta Pro</h2>
               <p className="text-xs text-white/90 mt-1.5 max-w-sm mx-auto leading-relaxed">
                 {userProfile?.payment_provider === 'mentoria_5m'
                   ? 'Você está com seus 5 meses gratuitos da mentoria ativos e já pode garantir a renovação anual com 50% OFF (R$ 74,95/ano).'
@@ -8738,7 +8738,7 @@ export default function App() {
                           {pixCheckoutData.qrCodeBase64 && (
                             <img
                               src={`data:image/png;base64,${pixCheckoutData.qrCodeBase64}`}
-                              alt="QR Code Pix RendaViva Pro"
+                              alt="QR Code Pix RendaMeta Pro"
                               className="w-44 h-44 mx-auto rounded-xl bg-white p-2"
                             />
                           )}
@@ -9248,7 +9248,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white">
-                    {authMode === 'login' ? 'Entrar no RendaViva' : 'Criar Conta Gratuita'}
+                    {authMode === 'login' ? 'Entrar no RendaMeta' : 'Criar Conta Gratuita'}
                   </h3>
                   <p className="text-[11px] text-zinc-400">
                     Salve sua carteira na nuvem e gerencie seu plano
@@ -9490,9 +9490,9 @@ export default function App() {
                     <span className="text-base font-extrabold text-white">
                       {isPro
                         ? proExpirationInfo?.isAnnual
-                          ? 'RendaViva Pro — Plano Anual'
-                          : 'RendaViva Pro'
-                        : 'RendaViva Gratuito'}
+                          ? 'RendaMeta Pro — Plano Anual'
+                          : 'RendaMeta Pro'
+                        : 'RendaMeta Gratuito'}
                     </span>
                     <span
                       className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
