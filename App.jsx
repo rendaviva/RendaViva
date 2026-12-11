@@ -2857,7 +2857,105 @@ export default function App() {
   }, [isPro, userProfile]);
 
   const handleGenerateMercadoPagoPix = async () => {
-    if (!currentUser) {
+  
+  // Redefinir senha na tela inicial de login e ao retornar pelo link do e-mail
+  const [showForgotPasswordScreen, setShowForgotPasswordScreen] = useState(false);
+  const [forgotEmailInput, setForgotEmailInput] = useState('');
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState({ type: '', text: '' });
+  const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState(false);
+  const [recoveryNewPass, setRecoveryNewPass] = useState('');
+  const [recoveryConfirmPass, setRecoveryConfirmPass] = useState('');
+  const [recoverySavingPass, setRecoverySavingPass] = useState(false);
+  const [showRecoveryNewPass, setShowRecoveryNewPass] = useState(false);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { data: recSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecoveryMode(true);
+        setShowForgotPasswordScreen(false);
+        setForgotMessage({ type: '', text: '' });
+      }
+    });
+    return () => {
+      recSub?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  const handleInitialPasswordResetRequest = async (e) => {
+    e.preventDefault();
+    const targetEmail = String(forgotEmailInput || authEmail || '').trim().toLowerCase();
+    if (!targetEmail) {
+      setForgotMessage({
+        type: 'error',
+        text: 'Informe o e-mail cadastrado para receber o link de redefinição de senha.'
+      });
+      return;
+    }
+    setForgotSending(true);
+    setForgotMessage({ type: '', text: '' });
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.auth.resetPasswordForEmail(targetEmail, {
+          redirectTo: `${window.location.origin}/`
+        });
+        if (error) throw error;
+      }
+      setForgotMessage({
+        type: 'success',
+        text: `Enviamos o link para redefinir sua senha para ${targetEmail}. Confira também a caixa de spam ou promoções.`
+      });
+    } catch (err) {
+      setForgotMessage({
+        type: 'error',
+        text: err?.message || 'Não foi possível enviar o link de redefinição agora.'
+      });
+    } finally {
+      setForgotSending(false);
+    }
+  };
+
+  const handleInitialNewPasswordSave = async (e) => {
+    e.preventDefault();
+    setForgotMessage({ type: '', text: '' });
+    if (recoveryNewPass.length < 6) {
+      setForgotMessage({
+        type: 'error',
+        text: 'A nova senha deve ter pelo menos 6 caracteres.'
+      });
+      return;
+    }
+    if (recoveryNewPass !== recoveryConfirmPass) {
+      setForgotMessage({
+        type: 'error',
+        text: 'A confirmação da nova senha não confere.'
+      });
+      return;
+    }
+    setRecoverySavingPass(true);
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.auth.updateUser({ password: recoveryNewPass });
+        if (error) throw error;
+      }
+      setRecoveryNewPass('');
+      setRecoveryConfirmPass('');
+      setIsPasswordRecoveryMode(false);
+      setShowForgotPasswordScreen(false);
+      setSyncMessage('Senha redefinida com sucesso! Agora faça login com sua nova senha.');
+      setTimeout(() => setSyncMessage(''), 5000);
+    } catch (err) {
+      setForgotMessage({
+        type: 'error',
+        text: err?.message || 'Não foi possível salvar a nova senha.'
+      });
+    } finally {
+      setRecoverySavingPass(false);
+    }
+  };
+
+  if (!currentUser) {
       setShowPlanModal(false);
       setAuthMode('signup');
       setShowAuthModal(true);
@@ -4337,6 +4435,111 @@ export default function App() {
                 </button>
               </div>
 
+              {(showForgotPasswordScreen || isPasswordRecoveryMode) ? (
+                <div className="space-y-3.5">
+                  <div className="space-y-1">
+                    <h2 className="text-base font-bold text-white">
+                      {isPasswordRecoveryMode ? 'Definir Nova Senha' : 'Redefinir Senha'}
+                    </h2>
+                    <p className="text-xs text-zinc-400">
+                      {isPasswordRecoveryMode
+                        ? 'Digite sua nova senha abaixo para recuperar o acesso à sua carteira.'
+                        : 'Enviaremos um link de redefinição para o seu e-mail cadastrado.'}
+                    </p>
+                  </div>
+
+                  {forgotMessage.text && (
+                    <div
+                      className={`text-xs px-3.5 py-2.5 rounded-xl border ${
+                        forgotMessage.type === 'success'
+                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                          : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                      }`}
+                    >
+                      {forgotMessage.text}
+                    </div>
+                  )}
+
+                  {isPasswordRecoveryMode ? (
+                    <form onSubmit={handleInitialNewPasswordSave} className="space-y-3">
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Nova senha *</label>
+                        <div className="relative">
+                          <input
+                            type={showRecoveryNewPass ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            placeholder="Mínimo 6 caracteres"
+                            value={recoveryNewPass}
+                            onChange={(e) => setRecoveryNewPass(e.target.value)}
+                            className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowRecoveryNewPass((prev) => !prev)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                            title={showRecoveryNewPass ? 'Ocultar senha' : 'Mostrar senha'}
+                          >
+                            {showRecoveryNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">Confirmar nova senha *</label>
+                        <input
+                          type={showRecoveryNewPass ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          placeholder="Repita a nova senha"
+                          value={recoveryConfirmPass}
+                          onChange={(e) => setRecoveryConfirmPass(e.target.value)}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={recoverySavingPass}
+                        className="w-full py-3 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs sm:text-sm font-extrabold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        {recoverySavingPass ? 'Salvando nova senha...' : 'Salvar Nova Senha'}
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleInitialPasswordResetRequest} className="space-y-3">
+                      <div>
+                        <label className="block text-xs text-zinc-400 mb-1">E-mail cadastrado *</label>
+                        <input
+                          type="email"
+                          required
+                          placeholder="seuemail@exemplo.com"
+                          value={forgotEmailInput}
+                          onChange={(e) => setForgotEmailInput(e.target.value)}
+                          className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={forgotSending}
+                        className="w-full py-3 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs sm:text-sm font-extrabold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        {forgotSending ? 'Enviando link...' : 'Enviar Link de Redefinição'}
+                      </button>
+                    </form>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowForgotPasswordScreen(false);
+                      setIsPasswordRecoveryMode(false);
+                      setForgotMessage({ type: '', text: '' });
+                    }}
+                    className="w-full text-xs text-zinc-400 hover:text-white py-1 cursor-pointer"
+                  >
+                    Voltar para o login
+                  </button>
+                </div>
+              ) : (
               <form onSubmit={handleAuthSubmit} className="space-y-3.5">
                 {authMode === 'signup' && (
                   <>
@@ -4401,6 +4604,21 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+                {authMode === 'login' && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmailInput(authEmail);
+                        setForgotMessage({ type: '', text: '' });
+                        setShowForgotPasswordScreen(true);
+                      }}
+                      className="text-xs font-semibold text-[#FF6B00] hover:underline cursor-pointer"
+                    >
+                      Redefinir senha
+                    </button>
+                  </div>
+                )}
 
                 {authError && (
                   <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
@@ -4423,6 +4641,7 @@ export default function App() {
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
+              )}
 
               <p className="pt-2 border-t border-zinc-800/80 text-center text-[11px] text-zinc-400">
                 Cadastro 100% gratuito • Sua carteira inicia zerada e privada na sua conta.
