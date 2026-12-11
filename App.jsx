@@ -5596,7 +5596,7 @@ export default function App() {
                       const totalBars = filteredDividendsHistory.length;
                       // Em 12M, exibe rótulos alternados e o último mês para evitar sobreposição no celular.
                       // Todas as barras e valores mensais continuam presentes.
-                      const showLabel = totalBars <= 6 || idx % 2 === 0 || idx === totalBars - 1;
+                      const showLabel = totalBars <= 6 || (totalBars === 12 ? (idx % 2 === 0 && idx < 10) || idx === totalBars - 1 : idx % 2 === 0 || idx === totalBars - 1);
                       const isSelected = selectedDividendMonth === item.month;
                       const tooltipAlignClass =
                         idx <= 1
@@ -5875,7 +5875,7 @@ export default function App() {
                   const totalBars = filteredDividendsHistory.length;
                   // Em 12M, exibe rótulos alternados e o último mês para evitar sobreposição no celular.
                   // Todas as barras e valores mensais continuam presentes.
-                  const showLabel = totalBars <= 6 || idx % 2 === 0 || idx === totalBars - 1;
+                  const showLabel = totalBars <= 6 || (totalBars === 12 ? (idx % 2 === 0 && idx < 10) || idx === totalBars - 1 : idx % 2 === 0 || idx === totalBars - 1);
                   const isSelected = selectedDividendMonth === item.month;
                   const tooltipAlignClass =
                     idx <= 1
