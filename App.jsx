@@ -798,6 +798,7 @@ export default function App() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState('');
   const [accountSaving, setAccountSaving] = useState(false);
   const [passwordResetSent, setPasswordResetSent] = useState(false);
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'signup'
@@ -2806,36 +2807,51 @@ export default function App() {
 
   const handleChangePasswordDirect = async (e) => {
     e.preventDefault();
-    if (!currentUser) return;
+    setPasswordFeedback('');
+
+    if (!currentUser) {
+      setPasswordFeedback('Sua sessão não está ativa. Solicite um novo link de recuperação e abra o link mais recente.');
+      return;
+    }
     if (newPasswordDraft.length < 6) {
-      setSyncMessage('A nova senha deve ter pelo menos 6 caracteres.');
-      setTimeout(() => setSyncMessage(''), 4000);
+      setPasswordFeedback('A nova senha deve ter pelo menos 6 caracteres.');
       return;
     }
     if (newPasswordDraft !== confirmPasswordDraft) {
-      setSyncMessage('A confirmação de senha não confere.');
-      setTimeout(() => setSyncMessage(''), 4000);
+      setPasswordFeedback('A confirmação de senha não confere.');
       return;
     }
+    if (!isSupabaseConfigured || !supabase) {
+      setPasswordFeedback('Não foi possível conectar ao serviço de autenticação. Tente novamente mais tarde.');
+      return;
+    }
+
     setPasswordSaving(true);
     try {
-      if (isSupabaseConfigured && supabase) {
-        const { error } = await supabase.auth.updateUser({ password: newPasswordDraft });
-        if (error) throw error;
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData?.session) {
+        throw new Error('Sua sessão de recuperação expirou ou não foi reconhecida. Solicite um novo link e abra o e-mail mais recente.');
       }
+
+      const { error } = await supabase.auth.updateUser({ password: newPasswordDraft });
+      if (error) throw error;
+
       setNewPasswordDraft('');
       setConfirmPasswordDraft('');
-      if (isPasswordRecovery) {
-        setIsPasswordRecovery(false);
-        setShowAccountModal(false);
-        setSyncMessage('Senha redefinida com sucesso! Você já pode usar a nova senha para entrar.');
-      } else {
-        setSyncMessage('Senha alterada com sucesso!');
-      }
-      setTimeout(() => setSyncMessage(''), 4500);
+      setPasswordFeedback('Senha atualizada com sucesso.');
+
+      const wasRecovery = isPasswordRecovery;
+      setIsPasswordRecovery(false);
+      setShowAccountModal(false);
+      setSyncMessage(
+        wasRecovery
+          ? 'Senha redefinida com sucesso! Você já pode entrar com a nova senha.'
+          : 'Senha alterada com sucesso!'
+      );
+      setTimeout(() => setSyncMessage(''), 5000);
     } catch (err) {
-      setSyncMessage(err.message || 'Não foi possível alterar a senha agora.');
-      setTimeout(() => setSyncMessage(''), 4500);
+      setPasswordFeedback(err?.message || 'Não foi possível alterar a senha agora. Solicite um novo link e tente novamente.');
     } finally {
       setPasswordSaving(false);
     }
@@ -9757,6 +9773,20 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {passwordFeedback && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`rounded-xl border px-3 py-2 text-xs ${
+                    passwordFeedback.toLowerCase().includes('sucesso')
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                  }`}
+                >
+                  {passwordFeedback}
+                </div>
+              )}
 
               <div className="flex justify-end">
                 <button
