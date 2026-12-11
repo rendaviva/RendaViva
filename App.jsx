@@ -2412,24 +2412,33 @@ export default function App() {
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
 
-    supabase.auth.getSession().then(({ data }) => {
-      const sessionUser = data?.session?.user || null;
-      setCurrentUser(sessionUser);
-      if (sessionUser) {
-        loadCloudUserData(sessionUser);
-      }
-    });
+    // Captura o tipo do link antes que o cliente Supabase processe a URL.
+    const recoveryLinkAtLoad = (() => {
+      const queryParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      return queryParams.get('type') === 'recovery' || hashParams.get('type') === 'recovery';
+    })();
 
+    const openPasswordRecovery = (sessionUser) => {
+      if (!sessionUser) return;
+      setCurrentUser(sessionUser);
+      setIsPasswordRecovery(true);
+      setNewPasswordDraft('');
+      setConfirmPasswordDraft('');
+      setShowAccountModal(true);
+      setSyncMessage('Link confirmado. Defina sua nova senha para concluir a recuperação.');
+    };
+
+    // Registra o listener antes de consultar a sessão para não perder o evento
+    // PASSWORD_RECOVERY durante a inicialização da aplicação.
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       const sessionUser = session?.user || null;
       setCurrentUser(sessionUser);
+
       if (event === 'PASSWORD_RECOVERY' && sessionUser) {
-        setIsPasswordRecovery(true);
-        setNewPasswordDraft('');
-        setConfirmPasswordDraft('');
-        setShowAccountModal(true);
-        setSyncMessage('Link confirmado. Defina sua nova senha para concluir a recuperação.');
+        openPasswordRecovery(sessionUser);
       }
+
       if (sessionUser) {
         if (event === 'SIGNED_IN') {
           loadCloudUserData(sessionUser);
@@ -2437,6 +2446,23 @@ export default function App() {
       } else {
         setUserProfile(null);
         setIsPro(false);
+      }
+    });
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        console.error('[auth] Não foi possível recuperar a sessão:', error.message);
+        return;
+      }
+      const sessionUser = data?.session?.user || null;
+      setCurrentUser(sessionUser);
+      if (sessionUser) {
+        loadCloudUserData(sessionUser);
+        // Fallback para links de recuperação quando PASSWORD_RECOVERY ocorreu
+        // antes de o listener React ser registrado.
+        if (recoveryLinkAtLoad) {
+          openPasswordRecovery(sessionUser);
+        }
       }
     });
 
