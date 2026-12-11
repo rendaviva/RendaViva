@@ -174,101 +174,6 @@ const INITIAL_BENCHMARKS = [
 ];
 
 function RendaMetaLogo({ isPro }) {
-  // Fluxo de recuperação de senha ("Esqueci minha senha" -> e-mail -> tela de nova senha)
-  const [modalAuthMode, setModalAuthMode] = useState('login'); // 'login' | 'signup' | 'forgot' | 'recovery'
-  const [resetEmailInput, setResetEmailInput] = useState('');
-  const [resetSending, setResetSending] = useState(false);
-  const [resetFeedback, setResetFeedback] = useState({ type: '', text: '' });
-  const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
-  const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState('');
-  const [recoverySaving, setRecoverySaving] = useState(false);
-
-  useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
-    const { data: recListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setModalAuthMode('recovery');
-        setResetFeedback({ type: '', text: '' });
-        setShowAuthModal(true);
-      }
-    });
-    return () => {
-      recListener?.subscription?.unsubscribe();
-    };
-  }, []);
-
-  const handleSendRecoveryLink = async (e) => {
-    e.preventDefault();
-    const target = String(resetEmailInput || authEmail || '').trim().toLowerCase();
-    if (!target) {
-      setResetFeedback({
-        type: 'error',
-        text: 'Digite o e-mail da conta para receber o link de redefinição.'
-      });
-      return;
-    }
-    setResetSending(true);
-    setResetFeedback({ type: '', text: '' });
-    try {
-      if (isSupabaseConfigured && supabase) {
-        const { error } = await supabase.auth.resetPasswordForEmail(target, {
-          redirectTo: `${window.location.origin}/`
-        });
-        if (error) throw error;
-      }
-      setResetFeedback({
-        type: 'success',
-        text: `Enviamos o link de recuperação para ${target}. Confira também a caixa de spam ou promoções.`
-      });
-    } catch (err) {
-      setResetFeedback({
-        type: 'error',
-        text: err?.message || 'Não foi possível enviar o link de recuperação agora.'
-      });
-    } finally {
-      setResetSending(false);
-    }
-  };
-
-  const handleCompleteRecoveryPassword = async (e) => {
-    e.preventDefault();
-    setResetFeedback({ type: '', text: '' });
-    if (recoveryNewPassword.length < 6) {
-      setResetFeedback({
-        type: 'error',
-        text: 'A nova senha deve ter pelo menos 6 caracteres.'
-      });
-      return;
-    }
-    if (recoveryNewPassword !== recoveryConfirmPassword) {
-      setResetFeedback({
-        type: 'error',
-        text: 'A confirmação da senha não confere.'
-      });
-      return;
-    }
-    setRecoverySaving(true);
-    try {
-      if (isSupabaseConfigured && supabase) {
-        const { error } = await supabase.auth.updateUser({ password: recoveryNewPassword });
-        if (error) throw error;
-      }
-      setRecoveryNewPassword('');
-      setRecoveryConfirmPassword('');
-      setModalAuthMode('login');
-      setShowAuthModal(false);
-      setSyncMessage('Nova senha salva com sucesso! Entre na sua carteira usando a nova senha.');
-      setTimeout(() => setSyncMessage(''), 5000);
-    } catch (err) {
-      setResetFeedback({
-        type: 'error',
-        text: err?.message || 'Não foi possível salvar a nova senha.'
-      });
-    } finally {
-      setRecoverySaving(false);
-    }
-  };
-
   return (
     <div className="flex items-center gap-3">
       <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF6B00] to-[#FF944D] p-[1px] shadow-lg shadow-[#FF6B00]/20 shrink-0">
@@ -8458,57 +8363,56 @@ export default function App() {
                         .map((client) => (
                           <tr key={client.id} className="hover:bg-zinc-800/30">
                             <td className="py-3.5 px-4">
-                              <div className="font-bold text-white">{client.full_name || client.email}</div>
+                              <div className="font-bold text-white">{client.full_name || 'Cliente'}</div>
                               <div className="text-xs text-zinc-400">{client.email}</div>
                             </td>
                             <td className="py-3.5 px-4">
                               <span
-                                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                                className={`px-2.5 py-1 rounded-full text-xs font-extrabold uppercase ${
                                   client.plan === 'pro'
-                                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                    ? 'bg-[#FF6B00]/20 text-[#FF6B00] border border-[#FF6B00]/40'
                                     : 'bg-zinc-800 text-zinc-300'
                                 }`}
                               >
-                                {client.plan === 'pro' ? 'PRO' : 'FREE'}
+                                {client.plan === 'pro' ? 'Pro' : 'Gratuito'}
                               </span>
                             </td>
                             <td className="py-3.5 px-4 text-xs text-zinc-300">
-                              {client.payment_provider || '—'}
+                              {client.payment_provider || 'Cadastro Gratuito'}
                             </td>
                             <td className="py-3.5 px-4 text-xs text-zinc-400">
                               {client.plan_expires_at
                                 ? new Date(client.plan_expires_at).toLocaleDateString('pt-BR')
-                                : client.plan === 'pro'
-                                ? 'Vitalício / Indeterminado'
                                 : '—'}
                             </td>
-                            <td className="py-3.5 px-4 text-right space-x-2">
-                              {client.plan === 'pro' ? (
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
                                 <button
                                   type="button"
-                                  onClick={() => handleAdminToggleUserPlan(client.id, 'free')}
-                                  className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-rose-500/20 text-zinc-300 hover:text-rose-300 text-xs font-semibold cursor-pointer"
+                                  onClick={() => handleAdminToggleUserPlan(client.id, 'pro', 150, '5 Meses Mentoria')}
+                                  className="px-2.5 py-1 rounded-lg bg-[#FF6B00]/15 hover:bg-[#FF6B00] text-[#FF6B00] hover:text-white border border-[#FF6B00]/40 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                                  title="Liberar 150 dias (5 meses) de acesso Pro gratuito para aluno da mentoria"
                                 >
-                                  Voltar Free
+                                  5 Meses (Mentoria)
                                 </button>
-                              ) : (
-                                <>
+                                {client.plan === 'pro' ? (
                                   <button
                                     type="button"
-                                    onClick={() => handleAdminToggleUserPlan(client.id, 'pro', 30, '30 dias')}
-                                    className="px-2.5 py-1 rounded-lg bg-[#FF6B00] hover:bg-[#e56000] text-white text-xs font-bold cursor-pointer"
+                                    onClick={() => handleAdminToggleUserPlan(client.id, 'free')}
+                                    className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer whitespace-nowrap"
                                   >
-                                    Pro 30d
+                                    Mudar p/ Gratuito
                                   </button>
+                                ) : (
                                   <button
                                     type="button"
-                                    onClick={() => handleAdminToggleUserPlan(client.id, 'pro', 150, '5 meses')}
-                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                                    onClick={() => handleAdminToggleUserPlan(client.id, 'pro')}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 text-xs font-semibold cursor-pointer whitespace-nowrap"
                                   >
-                                    Mentoria 5m
+                                    Liberar Pro
                                   </button>
-                                </>
-                              )}
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -8521,115 +8425,1275 @@ export default function App() {
         )}
       </main>
 
-      <footer className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 border-t border-zinc-800/70 text-center text-xs text-zinc-500">
-        RendaMeta • rendameta.com.br — Desenvolvido por <strong className="text-zinc-300">Marcel Mello</strong>{' '}
-        <a
-          href="https://instagram.com/dentistaeinvestidor"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[#FF6B00] hover:underline font-semibold"
-        >
-          @dentistaeinvestidor
-        </a>
+      {/* RODAPÉ OFICIAL */}
+      <footer className="border-t border-zinc-800/80 bg-[#0B0D10] py-6 px-4 mt-10">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-400">
+          <span>RendaMeta — Gestão Inteligente de Patrimônio e Dividendos</span>
+          <span className="text-zinc-300 font-medium">
+            Desenvolvido por <strong className="text-white">Marcel Mello</strong>{' '}
+            <a
+              href="https://instagram.com/dentistaeinvestidor"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#FF6B00] hover:underline font-semibold"
+            >
+              @dentistaeinvestidor
+            </a>
+          </span>
+        </div>
       </footer>
 
-      {showAuthModal && (modalAuthMode === 'forgot' || modalAuthMode === 'recovery') && (
+      {/* MODAL: INTEGRAÇÃO OFICIAL ÁREA DO INVESTIDOR B3 (EXCLUSIVO PRO) */}
+      {showB3OfficialModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">
-                {modalAuthMode === 'recovery' ? 'Definir Nova Senha' : 'Esqueci Minha Senha'}
-              </h3>
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 flex items-center justify-center">
+                  <Building className="w-4 h-4 text-[#FF6B00]" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-white">Área do Investidor B3</h3>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-[#FF6B00] text-white">
+                      Pro
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    Integração oficial via API B3 (Posição, Movimentações e Proventos)
+                  </p>
+                </div>
+              </div>
               <button
-                type="button"
-                onClick={() => {
-                  setShowAuthModal(false);
-                  setModalAuthMode('login');
-                }}
+                onClick={() => setShowB3OfficialModal(false)}
                 className="text-zinc-400 hover:text-white cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            {resetFeedback.text && (
-              <div
-                className={`text-xs px-3.5 py-2.5 rounded-xl border ${
-                  resetFeedback.type === 'success'
-                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                    : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
-                }`}
-              >
-                {resetFeedback.text}
-              </div>
-            )}
+            {b3Connection.status === 'connected' ? (
+              <div className="space-y-4">
+                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Autorização B3 Ativa
+                    </span>
+                    <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 border border-zinc-700">
+                      {b3Connection.environment}
+                    </span>
+                  </div>
+                  <div className="text-xs text-zinc-300 space-y-1">
+                    <div>
+                      CPF vinculado: <strong className="text-white">{b3Connection.cpfMasked}</strong>
+                    </div>
+                    <div>
+                      Protocolo de consentimento: <strong className="text-zinc-200 font-mono">{b3Connection.consentId}</strong>
+                    </div>
+                    {b3Connection.lastSyncAt && (
+                      <div>
+                        Última sincronização: <strong className="text-zinc-200">{b3Connection.lastSyncAt}</strong>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
-            {modalAuthMode === 'forgot' ? (
-              <form onSubmit={handleSendRecoveryLink} className="space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleRevokeB3Official}
+                    className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer"
+                  >
+                    Revogar Autorização B3
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSyncingQuotes}
+                    onClick={async () => {
+                      await syncB3Quotes();
+                      setShowB3OfficialModal(false);
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white shadow-lg shadow-[#FF6B00]/20 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isSyncingQuotes ? 'animate-spin' : ''}`} />
+                    <span>{isSyncingQuotes ? 'Sincronizando...' : 'Sincronizar Posição & Proventos'}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleStartB3OfficialConsent} className="space-y-4">
+                <div className="bg-zinc-900/80 border border-zinc-800 rounded-xl p-3.5 text-xs text-zinc-300 space-y-1.5 leading-relaxed">
+                  <p>
+                    Conecte sua conta da <strong>Área do Investidor B3</strong> para importar automaticamente sua custódia (Ações, FIIs, ETFs, BDRs, Tesouro Direto) e eventos provisionados.
+                  </p>
+                  <p className="text-[11px] text-zinc-400">
+                    O acesso é somente leitura, protegido por certificado mTLS e consentimento OAuth2 revogável a qualquer momento.
+                  </p>
+                </div>
+
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">E-mail da conta *</label>
+                  <label className="block text-xs text-zinc-400 mb-1.5">
+                    CPF do Titular na B3
+                  </label>
                   <input
-                    type="email"
+                    type="text"
+                    inputMode="numeric"
                     required
-                    value={resetEmailInput}
-                    onChange={(e) => setResetEmailInput(e.target.value)}
-                    placeholder="seuemail@exemplo.com"
-                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    placeholder="000.000.000-00"
+                    value={b3CpfInput}
+                    onChange={(e) => setB3CpfInput(formatCpfMask(e.target.value))}
+                    className="w-full bg-zinc-950 border border-zinc-700 focus:border-[#FF6B00] rounded-xl px-3.5 py-2.5 text-sm font-bold text-white tracking-wider focus:outline-none"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={resetSending}
-                  className="w-full py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
-                >
-                  {resetSending ? 'Enviando link...' : 'Enviar Link de Recuperação'}
-                </button>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowB3OfficialModal(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={b3IsConnecting}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white shadow-lg shadow-[#FF6B00]/20 cursor-pointer disabled:opacity-50"
+                  >
+                    <Shield className="w-4 h-4" />
+                    <span>{b3IsConnecting ? 'Conectando...' : 'Autorizar na B3'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PRINCIPAL DE ASSINATURA DO PLANO PRO */}
+      {showPlanModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800/90 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl relative max-h-[92vh] overflow-y-auto">
+            <div className="relative bg-gradient-to-r from-[#FF6B00] to-amber-500 px-6 py-7 text-center text-white">
+              <button 
+                onClick={() => setShowPlanModal(false)} 
+                className="absolute top-4 right-4 text-white/80 hover:text-white cursor-pointer"
+              >
+                <X className="w-6 h-6" />
+              </button>
+              <Zap className="w-11 h-11 text-white fill-current mx-auto mb-2.5" />
+              <h2 className="text-2xl font-extrabold tracking-tight font-sans">Liberar Acesso RendaMeta Pro</h2>
+              <p className="text-xs text-white/90 mt-1.5 max-w-sm mx-auto leading-relaxed">
+                {userProfile?.payment_provider === 'mentoria_5m'
+                  ? 'Você está com seus 5 meses gratuitos da mentoria ativos e já pode garantir a renovação anual com 50% OFF (R$ 74,95/ano).'
+                  : isPro 
+                  ? 'Você já é assinante e conta com todos os recursos desbloqueados!' 
+                  : 'Sua jornada inteligente como investidor começa aqui com o plano completo.'}
+              </p>
+            </div>
+
+            <div className="p-6 space-y-5 bg-[#161920]">
+              {(!isPro || userProfile?.payment_provider === 'mentoria_5m') && (
+                <div className="flex justify-center">
+                  <div className="bg-[#0F1115] p-1 rounded-xl border border-zinc-800 inline-flex items-center">
+                    <button
+                      onClick={() => setBillingPeriod('monthly')}
+                      className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        billingPeriod === 'monthly'
+                          ? 'bg-[#161920] text-white shadow-sm'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      Mensal
+                    </button>
+                    <button
+                      onClick={() => setBillingPeriod('yearly')}
+                      className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        billingPeriod === 'yearly'
+                          ? 'bg-[#FF6B00] text-white shadow-sm'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      Anual 
+                      <span className="text-[9px] bg-black/30 text-white font-extrabold px-1.5 py-0.5 rounded uppercase tracking-wider">
+                        -37%
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Recursos Inclusos</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="flex items-start gap-2.5 text-zinc-300">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Ativos Ilimitados</strong>
+                      <span className="text-zinc-400">Cadastre quantos ativos quiser na sua carteira.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Atualização Inteligente</strong>
+                      <span className="text-zinc-400">Cotações da B3 e ativos globais sempre atualizadas.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Visão de Patrimônio</strong>
+                      <span className="text-zinc-400">Monitore sua curva histórica de capital vs. valor de mercado.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Apoio Declaratório (IR)</strong>
+                      <span className="text-zinc-400">Textos prontos com discriminação para Bens e Direitos.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Bola de Neve Completa</strong>
+                      <span className="text-zinc-400">Simule o efeito com reinvestimento de proventos até 25 anos.</span>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-white block font-semibold">Histórico Completo</strong>
+                      <span className="text-zinc-400">Filtre seus proventos e patrimônio em qualquer período.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-zinc-800 flex flex-col items-center gap-3">
+                {(!isPro || userProfile?.payment_provider === 'mentoria_5m') ? (
+                  <>
+                    {userProfile?.payment_provider === 'mentoria_5m' && (
+                      <div className="w-full bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-center text-xs text-emerald-300">
+                        <strong>Bônus Mentoria (5 Meses) Ativo</strong> • Renovação Anual com 50% OFF: <strong>R$ 74,95/ano</strong>
+                      </div>
+                    )}
+                    <div className="text-center">
+                      {billingPeriod === 'yearly' && userProfile?.payment_provider === 'mentoria_5m' ? (
+                        <>
+                          <div className="text-xs text-zinc-500 line-through">R$ 149,90/ano</div>
+                          <div className="text-3xl font-extrabold text-white">
+                            R$ 74,95
+                            <span className="text-xs text-zinc-400 font-normal"> / ano</span>
+                          </div>
+                          <p className="text-[11px] text-emerald-400 mt-1 font-semibold">
+                            50% OFF exclusivo da mentoria • Equivale a R$ 6,24/mês
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-3xl font-extrabold text-white">
+                            {billingPeriod === 'monthly' ? 'R$ 19,90' : 'R$ 149,90'}
+                            <span className="text-xs text-zinc-400 font-normal"> / {billingPeriod === 'monthly' ? 'mês' : 'ano'}</span>
+                          </div>
+                          <p className="text-[11px] text-zinc-400 mt-1">
+                            {billingPeriod === 'yearly' ? 'Equivale a apenas R$ 12,49 por mês' : 'Cobrado mensalmente no cartão ou Pix'}
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="w-full flex flex-col gap-2.5">
+                      {!currentUser && (
+                        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-center text-xs text-amber-200">
+                          Crie sua conta gratuita primeiro para vincular sua assinatura Pro ao seu e-mail.
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={isGeneratingPix}
+                        onClick={handleGenerateMercadoPagoPix}
+                        className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:brightness-110 font-bold text-sm text-white shadow-xl shadow-[#FF6B00]/25 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <QrCode className="w-4 h-4" />
+                        {isGeneratingPix
+                          ? 'Gerando QR Code Pix...'
+                          : `Pagar via Pix Instantâneo (${
+                              billingPeriod === 'monthly'
+                                ? 'R$ 19,90'
+                                : userProfile?.payment_provider === 'mentoria_5m'
+                                ? 'R$ 74,95'
+                                : 'R$ 149,90'
+                            })`}
+                      </button>
+
+                      {pixCheckoutData && (
+                        <div className="bg-[#0F1115] border border-emerald-500/40 rounded-2xl p-4 text-center space-y-3">
+                          <div className="text-xs font-bold text-emerald-400">
+                            Escaneie o QR Code Pix (Mercado Pago) — Liberação Automática
+                          </div>
+                          {pixCheckoutData.qrCodeBase64 && (
+                            <img
+                              src={`data:image/png;base64,${pixCheckoutData.qrCodeBase64}`}
+                              alt="QR Code Pix RendaMeta Pro"
+                              className="w-44 h-44 mx-auto rounded-xl bg-white p-2"
+                            />
+                          )}
+                          {pixCheckoutData.qrCode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(pixCheckoutData.qrCode);
+                                setPixCopied(true);
+                                setTimeout(() => setPixCopied(false), 2500);
+                              }}
+                              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              {pixCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                              <span>{pixCopied ? 'Código Pix Copiado!' : 'Copiar Código Pix Copia e Cola'}</span>
+                            </button>
+                          )}
+                          <p className="text-[11px] text-zinc-400">
+                            Aguardando confirmação do banco... Assim que pagar, esta tela desbloqueia sozinha.
+                          </p>
+                        </div>
+                      )}
+
+                      <a
+                        href={
+                          billingPeriod === 'monthly'
+                            ? `${KIWIFY_MONTHLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
+                            : `${KIWIFY_YEARLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 font-bold text-xs text-zinc-200 transition-colors"
+                      >
+                        <CreditCard className="w-4 h-4 text-[#FF6B00]" />
+                        <span>Assinar no Cartão ou Pix via Kiwify</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+                      </a>
+
+                      <button
+                        onClick={() => {
+                          setPixCheckoutData(null);
+                          setShowPlanModal(false);
+                        }}
+                        className="text-xs text-zinc-500 hover:text-zinc-400 underline py-1 cursor-pointer"
+                      >
+                        Permanecer na Versão Gratuita
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="w-full space-y-3 text-center">
+                    <div className="inline-flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-full text-xs font-extrabold">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Assinatura Pro Active
+                    </div>
+                    
+                    <p className="text-xs text-zinc-400 max-w-sm mx-auto leading-relaxed">
+                      Sua conta possui acesso irrestrito. Para simular e testar a experiência do usuário sem o plano pago, você pode revogar o Pro no botão abaixo.
+                    </p>
+
+                    <button
+                      onClick={() => {
+                        setIsPro(false);
+                        setShowPlanModal(false);
+                        setSyncMessage('Modo gratuito ativado para simulação.');
+                        setTimeout(() => setSyncMessage(''), 4000);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-xs font-semibold text-rose-400 cursor-pointer"
+                    >
+                      Revogar Pro (Voltar para o Grátis)
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-4 text-[10px] text-zinc-500">
+                  <span className="flex items-center gap-1">
+                    <Shield className="w-3.5 h-3.5" /> Compra segura
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    <Building className="w-3.5 h-3.5" /> Faturamento oficial
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: NOVO ATIVO */}
+      {showAddAssetModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">Cadastrar Novo Ativo</h3>
+              <button onClick={() => setShowAddAssetModal(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddAsset} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Classe do Ativo</label>
+                  <select
+                    value={newAsset.category}
+                    onChange={(e) => handleCategoryChangeInModal(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    {ASSET_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Ticker / Sigla *</label>
+                  <input
+                    ref={tickerInputRef}
+                    required
+                    placeholder={isFixedSelectedInModal ? 'Ex: CDB INTER' : 'Ex: BBAS3 / XPML11 / AAPL'}
+                    value={newAsset.ticker}
+                    onChange={(e) => setNewAsset({ ...newAsset, ticker: e.target.value })}
+                    onBlur={() => {
+                      const clean = String(newAsset.ticker || '').trim().toUpperCase();
+                      if (!clean || isFixedSelectedInModal) return;
+                      if (STOCK_CATALOG_BR[clean]) {
+                        setNewAsset((prev) => ({
+                          ...prev,
+                          name: prev.name || STOCK_CATALOG_BR[clean].name,
+                          currentPrice: prev.currentPrice || String(STOCK_CATALOG_BR[clean].price),
+                          avgPrice: prev.avgPrice || String(STOCK_CATALOG_BR[clean].price)
+                        }));
+                      }
+                    }}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nome / Instituição</label>
+                  <input
+                    placeholder={isFixedSelectedInModal ? 'Ex: CDB 115% CDI' : 'Ex: XP Malls / Apple'}
+                    value={newAsset.name}
+                    onChange={(e) => setNewAsset({ ...newAsset, name: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Moeda</label>
+                  <select
+                    value={newAsset.currency}
+                    onChange={(e) => setNewAsset({ ...newAsset, currency: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    <option value="BRL">Real (BRL)</option>
+                    <option value="USD">Dólar (USD)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Qtd (1 = Total) *' : 'Quantidade *'}
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Ex: 10"
+                    value={newAsset.qty}
+                    onChange={(e) => setNewAsset({ ...newAsset, qty: e.target.value.replace(/[^0-9.,]/g, '') })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Valor Aplicado *' : 'Preço Médio *'}
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Ex: 104,50"
+                    value={newAsset.avgPrice}
+                    onChange={(e) => setNewAsset({ ...newAsset, avgPrice: e.target.value.replace(/[^0-9.,]/g, '') })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Saldo Atual' : 'Cotação Atual'}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Opcional"
+                    value={newAsset.currentPrice}
+                    onChange={(e) => setNewAsset({ ...newAsset, currentPrice: e.target.value.replace(/[^0-9.,]/g, '') })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">
+                    {isFixedSelectedInModal ? 'Renda/Mês Est.' : 'Provento/Mês'}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={newAsset.lastDiv}
+                    onChange={(e) => setNewAsset({ ...newAsset, lastDiv: e.target.value.replace(/[^0-9.,]/g, '') })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Var. Dia (%)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={newAsset.dailyChangePct}
+                    onChange={(e) => setNewAsset({ ...newAsset, dailyChangePct: e.target.value.replace(/[^0-9.,-]/g, '') })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Dia Pagto</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={newAsset.payDay}
+                    onChange={(e) => setNewAsset({ ...newAsset, payDay: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              {modalAddedToast && (
+                <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs px-3 py-2 rounded-xl font-medium">
+                  {modalAddedToast}
+                </div>
+              )}
+
+              <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
-                    setModalAuthMode('login');
-                    setShowAuthModal(false);
+                    setModalAddedToast('');
+                    setShowAddAssetModal(false);
                   }}
-                  className="w-full text-xs text-zinc-400 hover:text-white py-1 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
                 >
-                  Voltar ao login
+                  Fechar
                 </button>
-              </form>
-            ) : (
-              <form onSubmit={handleCompleteRecoveryPassword} className="space-y-3.5">
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Nova senha *</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={recoveryNewPassword}
-                    onChange={(e) => setRecoveryNewPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
-                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Confirmar nova senha *</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={recoveryConfirmPassword}
-                    onChange={(e) => setRecoveryConfirmPassword(e.target.value)}
-                    placeholder="Repita a nova senha"
-                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => submitNewAsset(true)}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-[#FF6B00]/50 text-xs font-semibold text-[#FF6B00] cursor-pointer"
+                >
+                  Salvar e + Outro
+                </button>
                 <button
                   type="submit"
-                  disabled={recoverySaving}
-                  className="w-full py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-semibold text-white cursor-pointer"
                 >
-                  {recoverySaving ? 'Salvando senha...' : 'Salvar Nova Senha'}
+                  Salvar Ativo
                 </button>
-              </form>
-            )}
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: NOVO APORTE */}
+      {aporteAsset && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-sm w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">Novo Aporte em {aporteAsset.ticker}</h3>
+              <button onClick={() => setAporteAsset(null)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-400">
+              Posição atual: <strong className="text-zinc-200">{aporteAsset.qty}</strong> unid. a custo médio de{' '}
+              <strong className="text-zinc-200">{formatCurrency(aporteAsset.avgPrice, aporteAsset.currency)}</strong>.
+            </p>
+
+            <form onSubmit={handleConfirmAporte} className="space-y-3">
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">
+                  {FIXED_INCOME_CATEGORIES.includes(aporteAsset.category) ? 'Multiplicador (1 = Valor Direto)' : 'Quantidade Comprada'}
+                </label>
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  placeholder="Ex: 10"
+                  value={aporteQty}
+                  onChange={(e) => setAporteQty(e.target.value)}
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">
+                  {FIXED_INCOME_CATEGORIES.includes(aporteAsset.category)
+                    ? `Valor Aportado (${aporteAsset.currency})`
+                    : `Preço Pago (${aporteAsset.currency})`}
+                </label>
+                <input
+                  required
+                  type="number"
+                  step="any"
+                  value={aportePrice}
+                  onChange={(e) => setAportePrice(e.target.value)}
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAporteAsset(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-semibold text-white cursor-pointer"
+                >
+                  Confirmar Aporte
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDITAR ATIVO */}
+      {editingAsset && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">Editar Ativo — {editingAsset.ticker}</h3>
+              <button onClick={() => setEditingAsset(null)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditedAsset} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Classe do Ativo</label>
+                  <select
+                    value={editingAsset.category}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, category: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    {ASSET_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Ticker / Sigla *</label>
+                  <input
+                    required
+                    value={editingAsset.ticker}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, ticker: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white uppercase focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nome / Instituição</label>
+                  <input
+                    value={editingAsset.name}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, name: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Moeda</label>
+                  <select
+                    value={editingAsset.currency}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, currency: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  >
+                    <option value="BRL">Real (BRL)</option>
+                    <option value="USD">Dólar (USD)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Quantidade *</label>
+                  <input
+                    required
+                    type="number"
+                    step="any"
+                    value={editingAsset.qty}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, qty: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Preço Médio *</label>
+                  <input
+                    required
+                    type="number"
+                    step="any"
+                    value={editingAsset.avgPrice}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, avgPrice: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Cotação Atual</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingAsset.currentPrice}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, currentPrice: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Provento/Mês</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingAsset.lastDiv}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, lastDiv: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Var. Dia (%)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editingAsset.dailyChangePct}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, dailyChangePct: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Dia Pagto</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={editingAsset.payDay}
+                    onChange={(e) => setEditingAsset({ ...editingAsset, payDay: e.target.value })}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingAsset(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-semibold text-white cursor-pointer"
+                >
+                  Salvar Alterações
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CADASTRO E LOGIN DE CLIENTES */}
+      {showAuthModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 flex items-center justify-center">
+                  <User className="w-4 h-4 text-[#FF6B00]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    {authMode === 'login' ? 'Entrar no RendaMeta' : 'Criar Conta Gratuita'}
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Salve sua carteira na nuvem e gerencie seu plano
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 bg-[#0F1115] p-1 rounded-xl border border-zinc-800 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                }}
+                className={`py-2 rounded-lg font-bold cursor-pointer ${
+                  authMode === 'login' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Já tenho conta
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setAuthError('');
+                }}
+                className={`py-2 rounded-lg font-bold cursor-pointer ${
+                  authMode === 'signup' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Criar Conta
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+              {authMode === 'signup' && (
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nome completo</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Seu nome"
+                    value={authFullName}
+                    onChange={(e) => setAuthFullName(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">E-mail</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="seuemail@exemplo.com"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Senha</label>
+                <div className="relative">
+                  <input
+                    type={showAuthPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    placeholder="Mínimo 6 caracteres"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAuthPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                    title={showAuthPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-label={showAuthPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  >
+                    {showAuthPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {authError && (
+                <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
+                  {authError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full py-3 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-sm font-bold text-white shadow-lg shadow-[#FF6B00]/20 cursor-pointer disabled:opacity-50"
+              >
+                {authLoading
+                  ? 'Aguarde...'
+                  : authMode === 'login'
+                  ? 'Entrar na Minha Conta'
+                  : 'Cadastrar no Plano Gratuito'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: TOUR GUIADO INTERATIVO (SEM ESCURECER O FUNDO PARA MANTER A TELA NÍTIDA) */}
+      {showGuidedTour && GUIDED_TOUR_STEPS[guidedTourStep] && (
+        <div className="fixed inset-x-0 bottom-0 z-50 pointer-events-none flex justify-center p-3 sm:p-5">
+          <div className="pointer-events-auto bg-[#161920]/98 border-2 border-[#FF6B00] rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-[0_12px_40px_rgba(0,0,0,0.85)] space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#FF6B00]/15 text-[#FF6B00] border border-[#FF6B00]/30">
+                {GUIDED_TOUR_STEPS[guidedTourStep].badge}
+              </span>
+              <button
+                type="button"
+                onClick={closeGuidedTour}
+                className="text-zinc-400 hover:text-white p-1 cursor-pointer"
+                title="Fechar tutorial"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {GUIDED_TOUR_STEPS.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => goToGuidedTourStep(i)}
+                  className={`h-1.5 flex-1 rounded-full transition-all cursor-pointer ${
+                    i === guidedTourStep
+                      ? 'bg-[#FF6B00]'
+                      : i < guidedTourStep
+                      ? 'bg-emerald-500/70'
+                      : 'bg-zinc-800'
+                  }`}
+                  aria-label={`Ir para passo ${i + 1}`}
+                />
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-extrabold text-white">
+                {GUIDED_TOUR_STEPS[guidedTourStep].title}
+              </h3>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                {GUIDED_TOUR_STEPS[guidedTourStep].description}
+              </p>
+              <div className="bg-[#0F1115] border border-zinc-800 rounded-xl p-3 text-xs text-zinc-300">
+                <strong className="text-[#FF6B00]">Dica: </strong>
+                {GUIDED_TOUR_STEPS[guidedTourStep].tip}
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={closeGuidedTour}
+                className="text-xs text-zinc-400 hover:text-zinc-200 underline cursor-pointer"
+              >
+                Pular tour
+              </button>
+
+              <div className="flex items-center gap-2">
+                {guidedTourStep > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => goToGuidedTourStep(guidedTourStep - 1)}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer"
+                  >
+                    Anterior
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => goToGuidedTourStep(guidedTourStep + 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white shadow-lg shadow-[#FF6B00]/25 cursor-pointer"
+                >
+                  <span>
+                    {guidedTourStep === GUIDED_TOUR_STEPS.length - 1 ? 'Concluir Tour' : 'Próximo'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIGURAÇÕES DA CONTA & VALIDADE DO PLANO PRO */}
+      {showAccountModal && currentUser && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#161920] border border-zinc-800 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 flex items-center justify-center">
+                  <Settings className="w-5 h-5 text-[#FF6B00]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Configurações da Conta</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Perfil, segurança e validade da sua assinatura
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAccountModal(false)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* BLOCO DE STATUS E VALIDADE DO PLANO */}
+            <div
+              className={`rounded-2xl p-4 border space-y-3 ${
+                isPro
+                  ? 'bg-gradient-to-br from-[#FF6B00]/15 to-zinc-900 border-[#FF6B00]/40'
+                  : 'bg-zinc-900/90 border-zinc-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Plano Atual
+                  </span>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-base font-extrabold text-white">
+                      {isPro
+                        ? proExpirationInfo?.isAnnual
+                          ? 'RendaMeta Pro — Plano Anual'
+                          : 'RendaMeta Pro'
+                        : 'RendaMeta Gratuito'}
+                    </span>
+                    <span
+                      className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                        isPro
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                          : 'bg-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      {isPro ? 'Ativo' : 'Free'}
+                    </span>
+                  </div>
+                </div>
+
+                {!isPro && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAccountModal(false);
+                      setShowPlanModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white cursor-pointer"
+                  >
+                    <Zap className="w-3.5 h-3.5 fill-current" />
+                    <span>Assinar Pro</span>
+                  </button>
+                )}
+              </div>
+
+              {isPro ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-zinc-800/80 text-xs">
+                  <div className="bg-zinc-950/70 rounded-xl p-3 border border-zinc-800/80">
+                    <span className="text-[11px] text-zinc-400 flex items-center gap-1">
+                      <CalendarClock className="w-3.5 h-3.5 text-[#FF6B00]" />
+                      Vencimento do Plano
+                    </span>
+                    <strong className="text-sm text-white block mt-0.5">
+                      {proExpirationInfo?.formattedDate}
+                    </strong>
+                  </div>
+
+                  <div className="bg-zinc-950/70 rounded-xl p-3 border border-zinc-800/80">
+                    <span className="text-[11px] text-zinc-400 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                      Tempo Restante
+                    </span>
+                    <strong
+                      className={`text-sm block mt-0.5 ${
+                        proExpirationInfo?.daysRemaining !== null && proExpirationInfo.daysRemaining <= 15
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
+                      }`}
+                    >
+                      {proExpirationInfo?.daysRemaining !== null
+                        ? `${proExpirationInfo.daysRemaining} ${
+                            proExpirationInfo.daysRemaining === 1 ? 'dia restante' : 'dias restantes'
+                          }`
+                        : `Via ${proExpirationInfo?.providerLabel}`}
+                    </strong>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-400">
+                  Você está usando o plano gratuito (limite de até 6 ativos). Faça upgrade para o{' '}
+                  <strong className="text-white">Plano Anual Pro</strong> para desbloquear todas as ferramentas por 12 meses.
+                </p>
+              )}
+            </div>
+
+            {/* ALTERAR MEUS DADOS: NOME E TELEFONE */}
+            <form onSubmit={handleSaveAccountProfile} className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                  Alterar Meus Dados
+                </h4>
+                <span className="text-[11px] text-zinc-500">{currentUser.email}</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nome completo</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Seu nome"
+                    value={accountNameDraft}
+                    onChange={(e) => setAccountNameDraft(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Telefone / WhatsApp</label>
+                  <input
+                    type="tel"
+                    placeholder="(00) 90000-0000"
+                    value={accountPhoneDraft}
+                    onChange={(e) => setAccountPhoneDraft(e.target.value)}
+                    className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={accountSaving}
+                  className="px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#e56000] text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                >
+                  {accountSaving ? 'Salvando...' : 'Salvar Nome e Telefone'}
+                </button>
+              </div>
+            </form>
+
+            {/* ALTERAR SENHA */}
+            <form onSubmit={handleChangePasswordDirect} className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                  <Key className="w-3.5 h-3.5 text-[#FF6B00]" />
+                  Alterar Senha
+                </h4>
+                <button
+                  type="button"
+                  onClick={handleRequestPasswordReset}
+                  className="text-[11px] text-zinc-400 hover:text-[#FF6B00] underline cursor-pointer"
+                >
+                  {passwordResetSent ? 'Link enviado p/ e-mail' : 'Enviar link por e-mail'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Nova senha</label>
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      minLength={6}
+                      required
+                      placeholder="Mínimo 6 caracteres"
+                      value={newPasswordDraft}
+                      onChange={(e) => setNewPasswordDraft(e.target.value)}
+                      className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      title={showNewPassword ? 'Ocultar nova senha' : 'Mostrar nova senha'}
+                      aria-label={showNewPassword ? 'Ocultar nova senha' : 'Mostrar nova senha'}
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Confirmar nova senha</label>
+                  <div className="relative">
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      minLength={6}
+                      required
+                      placeholder="Repita a nova senha"
+                      value={confirmPasswordDraft}
+                      onChange={(e) => setConfirmPasswordDraft(e.target.value)}
+                      className="w-full bg-[#0F1115] border border-zinc-700 rounded-xl pl-3.5 pr-10 py-2 text-sm text-white focus:outline-none focus:border-[#FF6B00]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      title={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                      aria-label={showConfirmPassword ? 'Ocultar confirmação de senha' : 'Mostrar confirmação de senha'}
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={passwordSaving}
+                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-[#FF6B00] border border-zinc-700 hover:border-transparent text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {passwordSaving ? 'Alterando...' : 'Atualizar Senha'}
+                </button>
+              </div>
+            </form>
+
+            {/* SAIR DA CONTA */}
+            <div className="pt-2 border-t border-zinc-800 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={handleSignOutClient}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sair da Conta</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
