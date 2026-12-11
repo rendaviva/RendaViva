@@ -5594,10 +5594,11 @@ export default function App() {
                       const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 185) : 0;
                       const total = item.recebido + item.provisionado;
                       const totalBars = filteredDividendsHistory.length;
-                      const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
-                      const isLast = idx === totalBars - 1;
-                      const nearEnd = idx >= totalBars - step && !isLast;
-                      const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
+                      // Até 24 meses, exibe todos os rótulos: em séries de 12 meses
+                      // eles cabem no mobile e evitam esconder Out/Nov. Em históricos
+                      // maiores, reduz a frequência e usa apenas a abreviação do mês.
+                      const showLabel = totalBars <= 24 || idx % 3 === 0;
+                      const axisLabel = totalBars > 12 ? item.shortLabel.slice(0, 3) : item.shortLabel;
                       const isSelected = selectedDividendMonth === item.month;
                       const tooltipAlignClass =
                         idx <= 1
@@ -5636,7 +5637,7 @@ export default function App() {
                             )}
                           </div>
                           <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap tracking-tight">
-                            {showLabel ? item.shortLabel : ''}
+                            {showLabel ? axisLabel : ''}
                           </span>
                         </div>
                       );
@@ -5874,10 +5875,9 @@ export default function App() {
                   const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 155) : 0;
                   const total = item.recebido + item.provisionado;
                   const totalBars = filteredDividendsHistory.length;
-                  const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
-                  const isLast = idx === totalBars - 1;
-                  const nearEnd = idx >= totalBars - step && !isLast;
-                  const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
+                  // Mesma regra do gráfico da Visão Geral para manter consistência.
+                  const showLabel = totalBars <= 24 || idx % 3 === 0;
+                  const axisLabel = totalBars > 12 ? item.shortLabel.slice(0, 3) : item.shortLabel;
                   const isSelected = selectedDividendMonth === item.month;
                   const tooltipAlignClass =
                     idx <= 1
@@ -5910,7 +5910,7 @@ export default function App() {
                         )}
                       </div>
                       <span className="text-[10px] text-zinc-400 mt-2 h-4 whitespace-nowrap tracking-tight">
-                        {showLabel ? item.shortLabel : ''}
+                        {showLabel ? axisLabel : ''}
                       </span>
                     </div>
                   );
