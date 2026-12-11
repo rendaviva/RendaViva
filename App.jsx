@@ -204,11 +204,11 @@ function RendaMetaLogo({ isPro }) {
   );
 }
 
-function TimeframeSelector({ value, onChange, showAll = true }) {
+function TimeframeSelector({ value, onChange }) {
   const options = [
     { id: '6m', label: '6M' },
     { id: '12m', label: '12M' },
-    ...(showAll ? [{ id: 'all', label: 'Tudo' }] : []),
+    { id: 'all', label: 'Tudo' },
   ];
 
   return (
@@ -5535,9 +5535,13 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Controles: Período (6M / 12M) + Tipo (Proventos / Patrimônio) */}
+                {/* Controles: Período (6M / 12M / Tudo) + Tipo (Proventos / Patrimônio) */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <TimeframeSelector value={currentRange} onChange={handleRangeChange} showAll={false} />
+                  <TimeframeSelector
+                    value={currentRange}
+                    onChange={handleRangeChange}
+                    showAll={overviewChartMode === 'patrimony'}
+                  />
 
                   <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
                     <button
@@ -5594,9 +5598,9 @@ export default function App() {
                       const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 185) : 0;
                       const total = item.recebido + item.provisionado;
                       const totalBars = filteredDividendsHistory.length;
-                      // Em 12M, exibe rótulos alternados e o último mês para evitar sobreposição no celular.
-                      // Todas as barras e valores mensais continuam presentes.
-                      const showLabel = totalBars <= 6 || (totalBars === 12 ? (idx % 2 === 0 && idx < 10) || idx === totalBars - 1 : idx % 2 === 0 || idx === totalBars - 1);
+                      const isLast = idx === totalBars - 1;
+                      // Em 12 meses, mantém rótulos alternados e dezembro; oculta novembro para evitar colisão no mobile.
+                      const showLabel = totalBars <= 6 || (idx % 2 === 0 && idx !== totalBars - 2) || isLast;
                       const isSelected = selectedDividendMonth === item.month;
                       const tooltipAlignClass =
                         idx <= 1
@@ -5847,7 +5851,7 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 3: PROVENTOS & AGENDA (COM PAYWALL PRO E SELETOR 6M / 12M) */}
+        {/* TAB 3: PROVENTOS & AGENDA (COM PAYWALL PRO E SELETOR 6M / 12M / TUDO) */}
         {activeTab === 'dividends' && (
           <div className="space-y-6 relative min-h-[500px]">
             {!isPro && <PaywallOverlay onUnlock={() => setShowPlanModal(true)} />}
@@ -5857,7 +5861,7 @@ export default function App() {
                   <h2 className="text-base font-semibold text-white">Histórico de Proventos Recebidos</h2>
                   <p className="text-xs text-zinc-400">Escolha o horizonte de tempo para visualizar os recebimentos</p>
                 </div>
-                <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} showAll={false} />
+                <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} />
               </div>
 
               <div className="relative h-56 flex items-end justify-between gap-1 sm:gap-2 pt-8 pb-2 px-1 border-b border-zinc-800">
@@ -5873,9 +5877,9 @@ export default function App() {
                   const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 155) : 0;
                   const total = item.recebido + item.provisionado;
                   const totalBars = filteredDividendsHistory.length;
-                  // Em 12M, exibe rótulos alternados e o último mês para evitar sobreposição no celular.
-                  // Todas as barras e valores mensais continuam presentes.
-                  const showLabel = totalBars <= 6 || (totalBars === 12 ? (idx % 2 === 0 && idx < 10) || idx === totalBars - 1 : idx % 2 === 0 || idx === totalBars - 1);
+                  const isLast = idx === totalBars - 1;
+                  // Em 12 meses, mantém rótulos alternados e dezembro; oculta novembro para evitar colisão no mobile.
+                  const showLabel = totalBars <= 6 || (idx % 2 === 0 && idx !== totalBars - 2) || isLast;
                   const isSelected = selectedDividendMonth === item.month;
                   const tooltipAlignClass =
                     idx <= 1
