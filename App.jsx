@@ -176,14 +176,15 @@ const INITIAL_BENCHMARKS = [
 function RendaMetaLogo({ isPro }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="w-12 h-12 rounded-xl overflow-hidden shadow-lg shadow-[#FF6B00]/20 shrink-0">
-        <img
-          src="/logo.png?v=45"
-          alt="Símbolo RendaMeta"
-          className="w-full h-full object-cover"
-          width="48"
-          height="48"
-        />
+      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF6B00] to-[#FF944D] p-[1px] shadow-lg shadow-[#FF6B00]/20 shrink-0">
+        <div className="w-full h-full bg-[#161920] rounded-[11px] flex items-center justify-center">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 18H20" stroke="#3F4654" strokeWidth="2" strokeLinecap="round" />
+            <path d="M6 15L10 11L13.5 13.5L19 7" stroke="#FF6B00" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M19 7C19 7 19.5 10.5 16.5 11.5C15.2 11.9 14.5 11.2 14.5 11.2C14.5 11.2 14.8 8.2 19 7Z" fill="#10B981" />
+            <circle cx="19" cy="7" r="1.5" fill="#FF6B00" />
+          </svg>
+        </div>
       </div>
       <div>
         <div className="flex items-center gap-1.5">
@@ -191,8 +192,8 @@ function RendaMetaLogo({ isPro }) {
             Renda<span className="text-[#FF6B00]">Meta</span>
           </span>
           <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border transition-all duration-300 ${
-            isPro
-              ? 'bg-[#FF6B00] text-white border-transparent shadow shadow-[#FF6B00]/20'
+            isPro 
+              ? 'bg-[#FF6B00] text-white border-transparent shadow shadow-[#FF6B00]/20' 
               : 'bg-[#FF6B00]/15 text-[#FF6B00] border-[#FF6B00]/30'
           }`}>
             {isPro ? 'Pro Active' : 'Free'}
@@ -543,10 +544,10 @@ export default function App() {
       el.content = content;
     };
 
-    ensureLink('apple-touch-icon', '/icon-180.png?v=45', '180x180');
-    ensureLink('apple-touch-icon', '/icon-192.png?v=45', '192x192');
-    ensureLink('icon', '/icon-192.png?v=45', '192x192', 'image/png');
-    ensureLink('manifest', '/manifest.json?v=45');
+    ensureLink('apple-touch-icon', '/icon-180.png?v=44', '180x180');
+    ensureLink('apple-touch-icon', '/icon-192.png?v=44', '192x192');
+    ensureLink('icon', '/icon-192.png?v=44', '192x192', 'image/png');
+    ensureLink('manifest', '/manifest.json?v=44');
     ensureMeta('apple-mobile-web-app-capable', 'yes');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
     ensureMeta('apple-mobile-web-app-title', 'RendaMeta');
@@ -5597,7 +5598,7 @@ export default function App() {
                       const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
                       const isLast = idx === totalBars - 1;
                       const nearEnd = idx >= totalBars - step && !isLast;
-                      const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
+                      const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || idx >= totalBars - 3;
                       const isSelected = selectedDividendMonth === item.month;
                       const tooltipAlignClass =
                         idx <= 1
@@ -5877,7 +5878,7 @@ export default function App() {
                   const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
                   const isLast = idx === totalBars - 1;
                   const nearEnd = idx >= totalBars - step && !isLast;
-                  const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
+                  const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || idx >= totalBars - 3;
                   const isSelected = selectedDividendMonth === item.month;
                   const tooltipAlignClass =
                     idx <= 1
