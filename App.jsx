@@ -5598,7 +5598,9 @@ export default function App() {
                       const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
                       const isLast = idx === totalBars - 1;
                       const nearEnd = idx >= totalBars - step && !isLast;
-                      const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || idx >= totalBars - 3;
+                      const showLabel = totalBars > 14
+                        ? ((idx % step === 0 && idx < totalBars - 2) || isLast)
+                        : (step === 1 || (idx % step === 0 && idx < totalBars - 3) || idx >= totalBars - 3);
                       const isSelected = selectedDividendMonth === item.month;
                       const tooltipAlignClass =
                         idx <= 1
@@ -5878,7 +5880,9 @@ export default function App() {
                   const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
                   const isLast = idx === totalBars - 1;
                   const nearEnd = idx >= totalBars - step && !isLast;
-                  const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || idx >= totalBars - 3;
+                  const showLabel = totalBars > 14
+                        ? ((idx % step === 0 && idx < totalBars - 2) || isLast)
+                        : (step === 1 || (idx % step === 0 && idx < totalBars - 3) || idx >= totalBars - 3);
                   const isSelected = selectedDividendMonth === item.month;
                   const tooltipAlignClass =
                     idx <= 1
