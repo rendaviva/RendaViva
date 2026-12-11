@@ -808,6 +808,9 @@ export default function App() {
   const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [passwordResetLoading, setPasswordResetLoading] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'saved'
 
   // PAINEL ADMIN DE CLIENTES
@@ -2419,6 +2422,13 @@ export default function App() {
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       const sessionUser = session?.user || null;
       setCurrentUser(sessionUser);
+      if (event === 'PASSWORD_RECOVERY' && sessionUser) {
+        setIsPasswordRecovery(true);
+        setNewPasswordDraft('');
+        setConfirmPasswordDraft('');
+        setShowAccountModal(true);
+        setSyncMessage('Link confirmado. Defina sua nova senha para concluir a recuperação.');
+      }
       if (sessionUser) {
         if (event === 'SIGNED_IN') {
           loadCloudUserData(sessionUser);
@@ -2766,6 +2776,34 @@ export default function App() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    const cleanEmail = authEmail.trim().toLowerCase();
+    setAuthError('');
+    setAuthNotice('');
+
+    if (!cleanEmail) {
+      setAuthError('Digite seu e-mail para receber o link de redefinição.');
+      return;
+    }
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthError('A redefinição de senha exige que o Supabase esteja configurado.');
+      return;
+    }
+
+    setPasswordResetLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo: window.location.origin
+      });
+      if (error) throw error;
+      setAuthNotice(`Se existir uma conta para ${cleanEmail}, enviaremos um link para redefinir a senha. Verifique também sua caixa de spam.`);
+    } catch (err) {
+      setAuthError(err.message || 'Não foi possível enviar o link. Tente novamente.');
+    } finally {
+      setPasswordResetLoading(false);
+    }
+  };
+
   const handleChangePasswordDirect = async (e) => {
     e.preventDefault();
     if (!currentUser) return;
@@ -2787,7 +2825,13 @@ export default function App() {
       }
       setNewPasswordDraft('');
       setConfirmPasswordDraft('');
-      setSyncMessage('Senha alterada com sucesso!');
+      if (isPasswordRecovery) {
+        setIsPasswordRecovery(false);
+        setShowAccountModal(false);
+        setSyncMessage('Senha redefinida com sucesso! Você já pode usar a nova senha para entrar.');
+      } else {
+        setSyncMessage('Senha alterada com sucesso!');
+      }
       setTimeout(() => setSyncMessage(''), 4500);
     } catch (err) {
       setSyncMessage(err.message || 'Não foi possível alterar a senha agora.');
@@ -4316,6 +4360,7 @@ export default function App() {
                   onClick={() => {
                     setAuthMode('login');
                     setAuthError('');
+                    setAuthNotice('');
                   }}
                   className={`py-2.5 rounded-lg font-bold transition-colors cursor-pointer ${
                     authMode === 'login' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
@@ -4328,6 +4373,7 @@ export default function App() {
                   onClick={() => {
                     setAuthMode('signup');
                     setAuthError('');
+                    setAuthNotice('');
                   }}
                   className={`py-2.5 rounded-lg font-bold transition-colors cursor-pointer ${
                     authMode === 'signup' ? 'bg-[#FF6B00] text-white' : 'text-zinc-400 hover:text-white'
@@ -4402,8 +4448,26 @@ export default function App() {
                   </div>
                 </div>
 
+                {authMode === 'login' && (
+                  <div className="flex justify-end -mt-1">
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      disabled={passwordResetLoading}
+                      className="text-xs font-semibold text-[#FF6B00] hover:text-amber-400 hover:underline disabled:opacity-50 cursor-pointer"
+                    >
+                      {passwordResetLoading ? 'Enviando link...' : 'Esqueci minha senha'}
+                    </button>
+                  </div>
+                )}
+
+                {authNotice && (
+                  <div role="status" className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs px-3 py-2 rounded-xl">
+                    {authNotice}
+                  </div>
+                )}
                 {authError && (
-                  <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
+                  <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
                     {authError}
                   </div>
                 )}
@@ -9342,8 +9406,26 @@ export default function App() {
                 </div>
               </div>
 
+              {authMode === 'login' && (
+                <div className="flex justify-end -mt-1">
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={passwordResetLoading}
+                    className="text-xs font-semibold text-[#FF6B00] hover:text-amber-400 hover:underline disabled:opacity-50 cursor-pointer"
+                  >
+                    {passwordResetLoading ? 'Enviando link...' : 'Esqueci minha senha'}
+                  </button>
+                </div>
+              )}
+
+              {authNotice && (
+                <div role="status" className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs px-3 py-2 rounded-xl">
+                  {authNotice}
+                </div>
+              )}
               {authError && (
-                <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
+                <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs px-3 py-2 rounded-xl">
                   {authError}
                 </div>
               )}
@@ -9458,9 +9540,13 @@ export default function App() {
                   <Settings className="w-5 h-5 text-[#FF6B00]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Configurações da Conta</h3>
+                  <h3 className="text-base font-bold text-white">
+                    {isPasswordRecovery ? 'Redefinir Senha' : 'Configurações da Conta'}
+                  </h3>
                   <p className="text-[11px] text-zinc-400">
-                    Perfil, segurança e validade da sua assinatura
+                    {isPasswordRecovery
+                      ? 'Escolha uma nova senha para recuperar o acesso à sua conta.'
+                      : 'Perfil, segurança e validade da sua assinatura'}
                   </p>
                 </div>
               </div>
