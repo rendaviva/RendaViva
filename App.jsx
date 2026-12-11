@@ -204,11 +204,11 @@ function RendaMetaLogo({ isPro }) {
   );
 }
 
-function TimeframeSelector({ value, onChange }) {
+function TimeframeSelector({ value, onChange, showAll = true }) {
   const options = [
     { id: '6m', label: '6M' },
     { id: '12m', label: '12M' },
-    { id: 'all', label: 'Tudo' },
+    ...(showAll ? [{ id: 'all', label: 'Tudo' }] : []),
   ];
 
   return (
@@ -5861,7 +5861,7 @@ export default function App() {
                   <h2 className="text-base font-semibold text-white">Histórico de Proventos Recebidos</h2>
                   <p className="text-xs text-zinc-400">Escolha o horizonte de tempo para visualizar os recebimentos</p>
                 </div>
-                <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} />
+                <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} showAll={false} />
               </div>
 
               <div className="relative h-56 flex items-end justify-between gap-1 sm:gap-2 pt-8 pb-2 px-1 border-b border-zinc-800">
