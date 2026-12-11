@@ -176,13 +176,13 @@ const INITIAL_BENCHMARKS = [
 function RendaMetaLogo({ isPro }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="w-10 h-10 rounded-xl overflow-hidden shadow-lg shadow-[#FF6B00]/20 shrink-0">
+      <div className="w-12 h-12 rounded-xl overflow-hidden shadow-lg shadow-[#FF6B00]/20 shrink-0">
         <img
           src="/logo.png?v=45"
           alt="Símbolo RendaMeta"
           className="w-full h-full object-cover"
-          width="40"
-          height="40"
+          width="48"
+          height="48"
         />
       </div>
       <div>
