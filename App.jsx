@@ -204,11 +204,11 @@ function RendaMetaLogo({ isPro }) {
   );
 }
 
-function TimeframeSelector({ value, onChange, showAll = true }) {
+function TimeframeSelector({ value, onChange }) {
   const options = [
     { id: '6m', label: '6M' },
     { id: '12m', label: '12M' },
-    ...(showAll ? [{ id: 'all', label: 'Tudo' }] : []),
+    { id: 'all', label: 'Tudo' },
   ];
 
   return (
@@ -762,8 +762,6 @@ export default function App() {
 
   // AUTENTICAÇÃO DE CLIENTES (SUPABASE AUTH + PERFIL)
   const ADMIN_EMAIL = String(import.meta.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com').toLowerCase().trim();
-  const KIWIFY_MONTHLY_URL = import.meta.env.VITE_KIWIFY_MONTHLY_URL || 'https://kiwify.com.br';
-  const KIWIFY_YEARLY_URL = import.meta.env.VITE_KIWIFY_YEARLY_URL || 'https://kiwify.com.br';
   const BRAPI_TOKEN = String(import.meta.env.VITE_BRAPI_TOKEN || '').trim();
 
   const [currentUser, setCurrentUser] = useState(() => {
@@ -5537,11 +5535,7 @@ export default function App() {
 
                 {/* Controles: Período (6M / 12M / Tudo) + Tipo (Proventos / Patrimônio) */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <TimeframeSelector
-                    value={currentRange}
-                    onChange={handleRangeChange}
-                    showAll={overviewChartMode === 'patrimony'}
-                  />
+                  <TimeframeSelector value={currentRange} onChange={handleRangeChange} />
 
                   <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
                     <button
@@ -5598,9 +5592,10 @@ export default function App() {
                       const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 185) : 0;
                       const total = item.recebido + item.provisionado;
                       const totalBars = filteredDividendsHistory.length;
+                      const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
                       const isLast = idx === totalBars - 1;
-                      // Em 12 meses, mantém rótulos alternados e dezembro; oculta novembro para evitar colisão no mobile.
-                      const showLabel = totalBars <= 6 || (idx % 2 === 0 && idx !== totalBars - 2) || isLast;
+                      const nearEnd = idx >= totalBars - step && !isLast;
+                      const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
                       const isSelected = selectedDividendMonth === item.month;
                       const tooltipAlignClass =
                         idx <= 1
@@ -5861,7 +5856,7 @@ export default function App() {
                   <h2 className="text-base font-semibold text-white">Histórico de Proventos Recebidos</h2>
                   <p className="text-xs text-zinc-400">Escolha o horizonte de tempo para visualizar os recebimentos</p>
                 </div>
-                <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} showAll={false} />
+                <TimeframeSelector value={dividendsRange} onChange={setDividendsRange} />
               </div>
 
               <div className="relative h-56 flex items-end justify-between gap-1 sm:gap-2 pt-8 pb-2 px-1 border-b border-zinc-800">
@@ -5877,9 +5872,10 @@ export default function App() {
                   const provH = item.provisionado > 0 ? Math.max(8, (item.provisionado / maxChartVal) * 155) : 0;
                   const total = item.recebido + item.provisionado;
                   const totalBars = filteredDividendsHistory.length;
+                  const step = totalBars > 14 ? 3 : totalBars > 8 ? 2 : 1;
                   const isLast = idx === totalBars - 1;
-                  // Em 12 meses, mantém rótulos alternados e dezembro; oculta novembro para evitar colisão no mobile.
-                  const showLabel = totalBars <= 6 || (idx % 2 === 0 && idx !== totalBars - 2) || isLast;
+                  const nearEnd = idx >= totalBars - step && !isLast;
+                  const showLabel = step === 1 || (idx % step === 0 && !nearEnd) || isLast;
                   const isSelected = selectedDividendMonth === item.month;
                   const tooltipAlignClass =
                     idx <= 1
@@ -8869,20 +8865,6 @@ export default function App() {
                         </div>
                       )}
 
-                      <a
-                        href={
-                          billingPeriod === 'monthly'
-                            ? `${KIWIFY_MONTHLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
-                            : `${KIWIFY_YEARLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 font-bold text-xs text-zinc-200 transition-colors"
-                      >
-                        <CreditCard className="w-4 h-4 text-[#FF6B00]" />
-                        <span>Assinar no Cartão ou Pix via Kiwify</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
-                      </a>
 
                       <button
                         onClick={() => {
