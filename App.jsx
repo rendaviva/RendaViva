@@ -762,8 +762,6 @@ export default function App() {
 
   // AUTENTICAÇÃO DE CLIENTES (SUPABASE AUTH + PERFIL)
   const ADMIN_EMAIL = String(import.meta.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com').toLowerCase().trim();
-  const KIWIFY_MONTHLY_URL = import.meta.env.VITE_KIWIFY_MONTHLY_URL || 'https://kiwify.com.br';
-  const KIWIFY_YEARLY_URL = import.meta.env.VITE_KIWIFY_YEARLY_URL || 'https://kiwify.com.br';
   const BRAPI_TOKEN = String(import.meta.env.VITE_BRAPI_TOKEN || '').trim();
 
   const [currentUser, setCurrentUser] = useState(() => {
@@ -8706,7 +8704,7 @@ export default function App() {
                       onClick={() => setBillingPeriod('monthly')}
                       className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         billingPeriod === 'monthly'
-                          ? 'bg-[#161920] text-white shadow-sm'
+                          ? 'bg-[#FF6B00] text-white shadow-sm'
                           : 'text-zinc-400 hover:text-zinc-200'
                       }`}
                     >
@@ -8804,7 +8802,7 @@ export default function App() {
                             <span className="text-xs text-zinc-400 font-normal"> / {billingPeriod === 'monthly' ? 'mês' : 'ano'}</span>
                           </div>
                           <p className="text-[11px] text-zinc-400 mt-1">
-                            {billingPeriod === 'yearly' ? 'Equivale a apenas R$ 12,49 por mês' : 'Pagamento mensal pelo Mercado Pago, sem renovação automática'}
+                            {billingPeriod === 'yearly' ? 'Equivale a apenas R$ 12,49 por mês' : 'Pagamento via Pix pelo Mercado Pago, sem renovação automática'}
                           </p>
                         </>
                       )}
@@ -8866,21 +8864,6 @@ export default function App() {
                           </p>
                         </div>
                       )}
-
-                      <a
-                        href={
-                          billingPeriod === 'monthly'
-                            ? `${KIWIFY_MONTHLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
-                            : `${KIWIFY_YEARLY_URL}${currentUser?.email ? `?email=${encodeURIComponent(currentUser.email)}` : ''}`
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 font-bold text-xs text-zinc-200 transition-colors"
-                      >
-                        <CreditCard className="w-4 h-4 text-[#FF6B00]" />
-                        <span>Assinar no Cartão ou Pix via Kiwify</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
-                      </a>
 
                       <button
                         onClick={() => {
