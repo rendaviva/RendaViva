@@ -4693,20 +4693,14 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowMarketIndicators((prev) => !prev)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center w-10 h-10 min-w-10 shrink-0 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 transition-colors cursor-pointer"
               title={showMarketIndicators ? 'Ocultar USD, IBOV, BTC e S&P 500' : 'Mostrar USD, IBOV, BTC e S&P 500'}
               aria-label={showMarketIndicators ? 'Ocultar cotações' : 'Mostrar cotações'}
             >
               {showMarketIndicators ? (
-                <>
-                  <EyeOff className="w-3.5 h-3.5 text-zinc-400" />
-                  <span className="hidden sm:inline text-[11px]">Ocultar Índices</span>
-                </>
+                <EyeOff className="w-4 h-4 text-zinc-400" />
               ) : (
-                <>
-                  <Eye className="w-3.5 h-3.5 text-[#FF6B00]" />
-                  <span className="text-[11px]">Índices</span>
-                </>
+                <Eye className="w-4 h-4 text-[#FF6B00]" />
               )}
             </button>
 
