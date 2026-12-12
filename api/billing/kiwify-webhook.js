@@ -36,7 +36,7 @@ function signatureMatches(data, signature, token) {
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
-function parseAndVerifyPayload(rawBody, signature, token) {
+function parseAndVerifyPayload(rawBody, signature, tokens) {
   if (!signature || !/^[a-f0-9]{40}$/i.test(signature)) return null;
 
   let payload;
@@ -46,11 +46,14 @@ function parseAndVerifyPayload(rawBody, signature, token) {
     return null;
   }
 
-  // Compatibilidade com a forma documentada (HMAC sobre JSON.stringify(body))
-  // e com integrações que assinam os bytes originais recebidos.
+  // Testa os dois segredos (mensal/anual), pois a Kiwify gera um token
+  // independente para cada webhook. A assinatura é HMAC-SHA1 hexadecimal.
+  // Valida os bytes originais e, por compatibilidade, o JSON serializado.
   const serializedBody = Buffer.from(JSON.stringify(payload), 'utf8');
-  const valid = signatureMatches(serializedBody, signature, token) ||
-    signatureMatches(rawBody, signature, token);
+  const valid = tokens.some((token) =>
+    signatureMatches(rawBody, signature, token) ||
+    signatureMatches(serializedBody, signature, token)
+  );
 
   return valid ? payload : null;
 }
@@ -107,10 +110,17 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Método não permitido.' });
   }
 
-  const configuredToken = String(process.env.KIWIFY_WEBHOOK_TOKEN || '').trim();
-  if (!configuredToken) {
-    console.error('[kiwify-webhook] KIWIFY_WEBHOOK_TOKEN não configurado.');
-    return res.status(500).json({ error: 'Webhook Kiwify não configurado no servidor.' });
+  const configuredTokens = [
+    process.env.KIWIFY_WEBHOOK_TOKEN_MONTHLY,
+    process.env.KIWIFY_WEBHOOK_TOKEN_YEARLY,
+    // Compatibilidade temporária com a variável antiga, caso ainda exista.
+    process.env.KIWIFY_WEBHOOK_TOKEN
+  ].map((value) => String(value || '').trim()).filter(Boolean);
+
+  const uniqueTokens = [...new Set(configuredTokens)];
+  if (uniqueTokens.length === 0) {
+    console.error('[kiwify-webhook] Nenhum token Kiwify configurado.');
+    return res.status(500).json({ error: 'Tokens do webhook Kiwify não configurados no servidor.' });
   }
 
   let rawBody;
@@ -122,7 +132,7 @@ export default async function handler(req, res) {
   }
 
   const signature = getSignature(req);
-  const payload = parseAndVerifyPayload(rawBody, signature, configuredToken);
+  const payload = parseAndVerifyPayload(rawBody, signature, uniqueTokens);
   if (payload === null) {
     console.warn('[kiwify-webhook] Assinatura inválida/ausente ou JSON inválido.');
     return res.status(401).json({ error: 'Assinatura do webhook Kiwify inválida ou JSON inválido.' });
