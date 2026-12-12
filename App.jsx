@@ -4642,7 +4642,7 @@ export default function App() {
             ) : (
               <button
                 onClick={() => setShowPlanModal(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/80 text-emerald-400 border border-zinc-700/80 font-semibold text-xs transition-all cursor-pointer"
+                className="flex shrink-0 items-center gap-1 px-2 sm:gap-1.5 sm:px-3 py-1.5 rounded-xl bg-zinc-800/80 text-emerald-400 border border-zinc-700/80 font-semibold text-[11px] sm:text-xs transition-all cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                 Pro Ativo
@@ -4657,7 +4657,7 @@ export default function App() {
                 }
                 setShowB3OfficialModal(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-xs font-semibold text-[#FF6B00] transition-colors cursor-pointer"
+              className="flex shrink-0 items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-[11px] sm:text-xs font-semibold text-[#FF6B00] transition-colors cursor-pointer"
               title={isPro ? 'Gerenciar integração oficial com a Área do Investidor B3' : 'Recurso exclusivo RendaMeta Pro'}
             >
               {isPro ? (
@@ -4682,7 +4682,7 @@ export default function App() {
             <button
               type="button"
               onClick={startGuidedTour}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
+              className="flex shrink-0 items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 text-[11px] sm:text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
               title="Abrir guia passo a passo de como usar o RendaMeta"
             >
               <HelpCircle className="w-3.5 h-3.5 text-[#FF6B00]" />
@@ -4693,14 +4693,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowMarketIndicators((prev) => !prev)}
-              className="inline-flex items-center justify-center w-10 h-10 min-w-10 shrink-0 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 transition-colors cursor-pointer"
+              className="flex shrink-0 items-center justify-center w-10 h-10 p-0 rounded-xl bg-[#161920] hover:bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
               title={showMarketIndicators ? 'Ocultar USD, IBOV, BTC e S&P 500' : 'Mostrar USD, IBOV, BTC e S&P 500'}
               aria-label={showMarketIndicators ? 'Ocultar cotações' : 'Mostrar cotações'}
             >
               {showMarketIndicators ? (
-                <EyeOff className="w-4 h-4 text-zinc-400" />
+                <>
+                  <EyeOff className="w-3.5 h-3.5 text-zinc-400" />
+                </>
               ) : (
-                <Eye className="w-4 h-4 text-[#FF6B00]" />
+                <>
+                  <Eye className="w-3.5 h-3.5 text-[#FF6B00]" />
+                </>
               )}
             </button>
 
