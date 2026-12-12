@@ -762,6 +762,8 @@ export default function App() {
 
   // AUTENTICAÇÃO DE CLIENTES (SUPABASE AUTH + PERFIL)
   const ADMIN_EMAIL = String(import.meta.env.VITE_ADMIN_EMAIL || 'consultoriodrmarcelmello@gmail.com').toLowerCase().trim();
+  const KIWIFY_MONTHLY_URL = import.meta.env.VITE_KIWIFY_MONTHLY_URL || 'https://kiwify.com.br';
+  const KIWIFY_YEARLY_URL = import.meta.env.VITE_KIWIFY_YEARLY_URL || 'https://kiwify.com.br';
   const BRAPI_TOKEN = String(import.meta.env.VITE_BRAPI_TOKEN || '').trim();
 
   const [currentUser, setCurrentUser] = useState(() => {
@@ -8704,7 +8706,7 @@ export default function App() {
                       onClick={() => setBillingPeriod('monthly')}
                       className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                         billingPeriod === 'monthly'
-                          ? 'bg-[#161920] text-white shadow-sm'
+                          ? 'bg-[#FF6B00] text-white shadow-sm'
                           : 'text-zinc-400 hover:text-zinc-200'
                       }`}
                     >
@@ -8864,9 +8866,7 @@ export default function App() {
                           </p>
                         </div>
                       )}
-
-
-                      <button
+<button
                         onClick={() => {
                           setPixCheckoutData(null);
                           setShowPlanModal(false);
