@@ -1,8 +1,61 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getSupabaseAdmin, calculateExpirationDate } from './_supabaseAdmin.js';
 
+// A Kiwify assina o corpo HTTP original com HMAC-SHA1 e envia o hash
+// hexadecimal no parâmetro ?signature=. O token configurado na Kiwify
+// permanece somente no servidor, em KIWIFY_WEBHOOK_TOKEN.
+export const config = {
+  api: {
+    bodyParser: false
+  }
+};
+
+async function readRawBody(req) {
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+function getSignature(req) {
+  if (typeof req.query?.signature === 'string') return req.query.signature.trim();
+
+  // Fallback para ambientes em que req.query não foi populado.
+  try {
+    const requestUrl = new URL(req.url || '/', 'http://localhost');
+    return String(requestUrl.searchParams.get('signature') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function signatureMatches(data, signature, token) {
+  const expected = createHmac('sha1', token).update(data).digest();
+  const received = Buffer.from(signature, 'hex');
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+function parseAndVerifyPayload(rawBody, signature, token) {
+  if (!signature || !/^[a-f0-9]{40}$/i.test(signature)) return null;
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody.toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  // Compatibilidade com a forma documentada (HMAC sobre JSON.stringify(body))
+  // e com integrações que assinam os bytes originais recebidos.
+  const serializedBody = Buffer.from(JSON.stringify(payload), 'utf8');
+  const valid = signatureMatches(serializedBody, signature, token) ||
+    signatureMatches(rawBody, signature, token);
+
+  return valid ? payload : null;
+}
+
 function getOrder(payload) {
-  // A Kiwify envia o evento real dentro de `order`. Mantemos fallback
-  // para payloads antigos/de teste que possam vir diretamente na raiz.
   return payload?.order && typeof payload.order === 'object'
     ? payload.order
     : payload || {};
@@ -19,17 +72,13 @@ function getPlanPeriod(order) {
     planName.includes('anual') ||
     planName.includes('annual') ||
     planName.includes('year')
-  ) {
-    return 'yearly';
-  }
+  ) return 'yearly';
 
   if (
     ['monthly', 'month'].includes(frequency) ||
     planName.includes('mensal') ||
     planName.includes('monthly')
-  ) {
-    return 'monthly';
-  }
+  ) return 'monthly';
 
   return null;
 }
@@ -59,16 +108,26 @@ export default async function handler(req, res) {
   }
 
   const configuredToken = String(process.env.KIWIFY_WEBHOOK_TOKEN || '').trim();
-  const receivedToken = String(
-    req.query?.token || req.headers['x-kiwify-token'] || req.body?.token || ''
-  ).trim();
-
-  // Falha fechada: não aceita chamadas se o segredo não estiver configurado.
-  if (!configuredToken || !receivedToken || receivedToken !== configuredToken) {
-    return res.status(401).json({ error: 'Token de webhook Kiwify inválido.' });
+  if (!configuredToken) {
+    console.error('[kiwify-webhook] KIWIFY_WEBHOOK_TOKEN não configurado.');
+    return res.status(500).json({ error: 'Webhook Kiwify não configurado no servidor.' });
   }
 
-  const payload = req.body || {};
+  let rawBody;
+  try {
+    rawBody = await readRawBody(req);
+  } catch (err) {
+    console.error('[kiwify-webhook] Falha ao ler corpo da requisição:', err);
+    return res.status(400).json({ error: 'Não foi possível ler o corpo do webhook.' });
+  }
+
+  const signature = getSignature(req);
+  const payload = parseAndVerifyPayload(rawBody, signature, configuredToken);
+  if (payload === null) {
+    console.warn('[kiwify-webhook] Assinatura inválida/ausente ou JSON inválido.');
+    return res.status(401).json({ error: 'Assinatura do webhook Kiwify inválida ou JSON inválido.' });
+  }
+
   const order = getOrder(payload);
   const eventType = String(order.webhook_event_type || payload.webhook_event_type || '').toLowerCase();
   const orderStatus = String(order.order_status || payload.order_status || '').toLowerCase();
@@ -160,7 +219,7 @@ export default async function handler(req, res) {
         });
       }
 
-      // Entregas repetidas do mesmo pedido não prorrogam o prazo novamente.
+      // Reenvios do mesmo pedido não prorrogam a assinatura novamente.
       if (!alreadyApproved) {
         const currentExpiry = existingProfile.plan_expires_at
           ? new Date(existingProfile.plan_expires_at)
@@ -193,7 +252,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // Grava estornos/chargebacks/cancelamentos para auditoria.
+    // Registra estornos, chargebacks e cancelamentos para auditoria.
     const externalId = orderId || subscriptionId;
     if (!externalId) {
       return res.status(400).json({ error: 'Identificador do pedido/assinatura ausente.' });
@@ -236,7 +295,7 @@ export default async function handler(req, res) {
         if (updateProfileError) throw updateProfileError;
       }
     } else if (existingProfile?.id && isCanceled) {
-      // Cancelar a renovação não remove o acesso já pago antes do vencimento.
+      // Cancelar renovação não remove o período que já foi pago.
       const { error: updateProfileError } = await supabaseAdmin
         .from('profiles')
         .update({
@@ -250,7 +309,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ received: true, action: status });
   } catch (err) {
-    console.error('[kiwify-webhook] Erro:', err);
+    console.error('[kiwify-webhook] Erro ao processar evento:', err?.message || err);
     return res.status(500).json({ error: 'Falha ao processar webhook Kiwify.' });
   }
 }
